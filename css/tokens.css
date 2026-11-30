@@ -1,0 +1,189 @@
+/* ============================================================================
+SHADERWRIGHT — OPTICAL VIEWPORT DESIGN SYSTEM & TOKENS (v2.0)
+Aesthetic: Precision 3D Optical Lab x Editorial Monograph
+Surfaces:  Obsidian Void (#070708), Instrument Panel (#0D0D0F),
+Gallery Bone (#F2EFE9), Incandescent Ember (#FF441A),
+Optical Cobalt (#2555FF)
+Geometry:  Razor-sharp architectural corners (2px-4px) & 1px hairlines.
+Legibility: WCAG AA (>= 4.5:1) verified across both dark & light stages.
+============================================================================ */
+
+:root {
+/* 1. Core Optical & Kiln Palette */
+--void-obsidian: #070708;
+--void-surface: #0D0D0F;
+--void-elevated: #141417;
+--void-glass: rgba(11, 11, 13, 0.78);
+
+--gallery-bone: #F2EFE9;
+--gallery-bone-soft: #E6E1D8;
+--gallery-surface: #FAF8F4;
+--gallery-glass: rgba(242, 239, 233, 0.84);
+
+--accent-ember: #FF441A;
+--accent-ember-deep: #D9320E;
+--accent-ember-glow: rgba(255, 68, 26, 0.24);
+--accent-cobalt: #2555FF;
+--accent-cobalt-soft: rgba(37, 85, 255, 0.18);
+
+/* 2. Semantic Ink & Contrast Tokens (WCAG AA Verified) */
+--bg-canvas: var(--void-obsidian);
+
+--ink-on-dark: #F4F1EA;
+--ink-on-dark-soft: #B9B4AC;
+--ink-on-dark-muted: #7C7872;
+
+--ink-on-bone: #0E0E10;
+--ink-on-bone-soft: #3B3935;
+--ink-on-bone-muted: #66615B;
+
+/* 3. Architectural Hairlines & Structural Borders (1px Precision) */
+--line-on-dark: rgba(244, 241, 234, 0.11);
+--line-on-dark-strong: rgba(244, 241, 234, 0.24);
+--line-on-dark-focus: rgba(244, 241, 234, 0.48);
+
+--line-on-bone: rgba(14, 14, 16, 0.12);
+--line-on-bone-strong: rgba(14, 14, 16, 0.28);
+--line-on-bone-focus: rgba(14, 14, 16, 0.54);
+
+--shadow-panel-dark: 0 24px 64px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(244, 241, 234, 0.06);
+--shadow-panel-light: 0 18px 44px rgba(14, 14, 16, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+
+/* 4. Typography System (Strictly 3 Families) */
+--font-grotesk: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+--font-editorial: 'Playfair Display', Georgia, 'Times New Roman', serif;
+--font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+--text-micro: 0.6875rem;
+--text-meta: 0.75rem;
+--text-ui: 0.875rem;
+--text-body: 1rem;
+--text-lead: 1.125rem;
+--text-hero: clamp(2.5rem, 4.4vw, 4.5rem);
+--leading-tight: 0.98;
+--leading-snug: 1.18;
+--leading-body: 1.58;
+
+/* 5. Sharp Architectural Radii & Spacing Scale */
+--radius-none: 0px;
+--radius-sharp: 2px;
+--radius-card: 4px;
+--radius-panel: 6px;
+--radius-pill: 9999px;
+
+--hud-pad-x: clamp(20px, 3.2vw, 48px);
+--hud-top-h: 64px;
+--hud-bottom-h: 68px;
+
+/* 6. Motion Curves & Layer Stack (Z-Index) */
+--ease-editorial: cubic-bezier(0.19, 1, 0.22, 1);
+--ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
+--dur-fast: 160ms;
+--dur-med: 320ms;
+--dur-slow: 540ms;
+
+--z-webgl: 1;
+--z-callouts: 14;
+--z-stage: 20;
+--z-hud: 45;
+--z-inspector-widget: 50;
+--z-reticle: 62;
+--z-intro: 70;
+--z-overlay: 80;
+
+/* 7. Backward-Compatible Aliases */
+--kiln-char: var(--void-obsidian);
+--kiln-char-elevated: var(--void-elevated);
+--kiln-char-panel: var(--void-surface);
+--kiln-bone: var(--gallery-bone);
+--kiln-bone-soft: var(--gallery-bone-soft);
+--kiln-ember: var(--accent-ember);
+--kiln-ember-deep: var(--accent-ember-deep);
+--kiln-cobalt: var(--accent-cobalt);
+--vermilion: var(--accent-ember);
+--vermilion-deep: var(--accent-ember-deep);
+}
+
+/* ============================================================================
+BASE RESET, SELECTION & ACCESSIBILITY GUARDRAILS
+============================================================================ */
+
+*,
+*::before,
+*::after {
+box-sizing: border-box;
+}
+
+html,
+body {
+margin: 0;
+padding: 0;
+width: 100%;
+height: 100%;
+background-color: var(--void-obsidian);
+color: var(--ink-on-dark);
+font-family: var(--font-grotesk);
+font-size: 16px;
+line-height: var(--leading-body);
+-webkit-font-smoothing: antialiased;
+-moz-osx-font-smoothing: grayscale;
+text-rendering: optimizeLegibility;
+}
+
+::selection {
+background-color: var(--accent-ember);
+color: #FFFFFF;
+}
+
+button,
+input,
+textarea,
+select {
+font: inherit;
+color: inherit;
+}
+
+button {
+background: none;
+border: none;
+padding: 0;
+cursor: pointer;
+}
+
+a {
+color: inherit;
+text-decoration: none;
+}
+
+:focus-visible {
+outline: 1.5px solid var(--accent-ember);
+outline-offset: 2px;
+}
+
+.tnum {
+font-variant-numeric: tabular-nums;
+font-feature-settings: 'tnum' 1;
+}
+
+.sr-only {
+position: absolute;
+width: 1px;
+height: 1px;
+padding: 0;
+margin: -1px;
+overflow: hidden;
+clip: rect(0, 0, 0, 0);
+white-space: nowrap;
+border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+*,
+*::before,
+*::after {
+animation-duration: 0.01ms !important;
+animation-iteration-count: 1 !important;
+transition-duration: 0.01ms !important;
+scroll-behavior: auto !important;
+}
+}

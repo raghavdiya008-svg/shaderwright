@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070708" />
+
+  <title>Shaderwright — Real-Time 3D Websites, Written in GLSL</title>
+  <meta
+    name="description"
+    content="Shaderwright builds custom real-time 3D, Three.js, and GLSL websites for filmmakers, motion studios, and independent creatives. Preview your studio name live and see a concept sketch in 48 hours."
+  />
+  <!-- TODO_SEO: Update canonical and og:image URLs once your production domain is live -->
+  <link rel="canonical" href="https://shaderwright.studio/" />
+
+  <!-- Open Graph & Social Metadata -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Shaderwright" />
+  <meta property="og:title" content="Shaderwright — Real-Time 3D Websites, Written in GLSL" />
+  <meta
+    property="og:description"
+    content="Real-time 3D websites for filmmakers, motion studios, and independent creatives. See a concept sketch in 48 hours before you commit."
+  />
+  <meta property="og:url" content="https://shaderwright.studio/" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Shaderwright — Real-Time 3D Websites, Written in GLSL" />
+  <meta
+    name="twitter:description"
+    content="Inspect live GLSL shaders, preview your studio name in real time, and start with a free 48-hour homepage sketch."
+  />
+
+  <!-- Bespoke Optical Monogram Favicon -->
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='3' fill='%23070708'/%3E%3Cpath d='M7 8.5h18l-2 15H9l-2-15z' fill='none' stroke='%23FF441A' stroke-width='1.8' stroke-linejoin='round'/%3E%3Cpath d='M10.5 12.5l2.2 7.5 3.3-5.2 3.3 5.2 2.2-7.5' fill='none' stroke='%23F4F1EA' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"
+  />
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "ProfessionalService",
+      "name": "Shaderwright",
+      "description": "Real-time 3D, Three.js, and custom GLSL web engineering studio for filmmakers, motion studios, and independent creatives.",
+      "url": "https://shaderwright.studio/",
+      "email": "demo@gmail.com",
+      "areaServed": "Worldwide",
+      "knowsAbout": ["WebGL", "Three.js", "GLSL Shaders", "Interactive 3D Websites", "Front-End Engineering"]
+    }
+  </script>
+
+  <!-- Typography (Strictly 3 Families: Space Grotesk + Playfair Display + IBM Plex Mono) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,700;0,800;1,700;1,800&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Active Stylesheets (Strict Cascade Order) -->
+  <link rel="stylesheet" href="./css/tokens.css" />
+  <link rel="stylesheet" href="./css/cinema.css" />
+  <link rel="stylesheet" href="./css/overlays.css" />
+
+  <!-- Three.js r170 Native ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- ======================================================================
+       FULLSCREEN REAL-TIME THREE.JS + FBO REFRACTION WEBGL STAGE
+       ====================================================================== -->
+  <canvas id="cinema-webgl" class="cinema-webgl" aria-hidden="true"></canvas>
+
+  <!-- ======================================================================
+       3D-PROJECTED VERTEX CALLOUT LAYER (STAGE 01 LIVE TELEMETRY)
+       Leader lines & silhouette dots track live crystal anchors via camera.
+       ====================================================================== -->
+  <div id="callout-layer" class="callout-layer" aria-hidden="true">
+    <svg id="callout-svg" class="callout-svg" viewBox="0 0 1440 900" preserveAspectRatio="none">
+      <!-- Leader Line 01: Geometry Triangle Count -->
+      <polyline id="callout-line-0" class="callout-polyline" points="" />
+      <circle id="callout-dot-0" class="callout-dot" cx="-20" cy="-20" r="3" />
+      <!-- Leader Line 02: WebGL Draw Calls -->
+      <polyline id="callout-line-1" class="callout-polyline" points="" />
+      <circle id="callout-dot-1" class="callout-dot" cx="-20" cy="-20" r="3" />
+      <!-- Leader Line 03: Live Frame Rate -->
+      <polyline id="callout-line-2" class="callout-polyline" points="" />
+      <circle id="callout-dot-2" class="callout-dot" cx="-20" cy="-20" r="3" />
+    </svg>
+
+    <div id="callout-label-0" class="callout-tag tnum">
+      <span class="callout-tag__key">Tris:</span>
+      <span id="callout-val-tris" class="callout-tag__val">24,576</span>
+    </div>
+    <div id="callout-label-1" class="callout-tag tnum">
+      <span class="callout-tag__key">Draws:</span>
+      <span id="callout-val-draws" class="callout-tag__val">4</span>
+    </div>
+    <div id="callout-label-2" class="callout-tag tnum">
+      <span class="callout-tag__key">FPS:</span>
+      <span id="callout-val-fps" class="callout-tag__val">60.0</span>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       STAGE 00 — OPTICAL PIPELINE CALIBRATION BOOT (SKIPPED ON RETURN VISITS)
+       ====================================================================== -->
+  <div id="intro-overlay" class="intro-overlay" role="status" aria-live="polite">
+    <div class="intro-overlay__top">
+      <span class="intro-overlay__dot" aria-hidden="true"></span>
+      <span>SHADERWRIGHT // OPTICAL VIEWPORT</span>
+    </div>
+
+    <div class="intro-overlay__center">
+      <div id="intro-temp" class="intro-overlay__percent tnum">0%</div>
+      <div class="intro-overlay__bar" aria-hidden="true">
+        <div id="intro-fill" class="intro-overlay__fill"></div>
+      </div>
+      <div id="intro-status" class="intro-overlay__status">Compiling GLSL shaders</div>
+    </div>
+
+    <div class="intro-overlay__bottom">
+      <span>REAL-TIME 3D · THREE.JS &amp; WEBGL</span>
+      <button type="button" id="intro-skip-btn" class="intro-skip-btn">
+        Skip
+      </button>
+    </div>
+  </div>
+
+  <!-- ======================================================================
+       PERSISTENT OPTICAL VIEWPORT HUD (ADAPTS OBSIDIAN <-> GALLERY BONE)
+       ====================================================================== -->
+  <div id="cinema-hud" class="cinema-hud">
+    <!-- Razor-Sharp Unboxed Top Navigation -->
+    <header class="cinema-topbar" role="banner">
+      <div class="cinema-topbar__left">
+        <a
+          href="#hero"
+          id="hud-brand-btn"
+          class="cinema-brand"
+          aria-label="Shaderwright — Return to top"
+        >
+          <svg
+            class="cinema-brand__mark"
+            viewBox="0 0 28 28"
+            width="24"
+            height="24"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4.5 5.5h19l-2.2 17H6.7l-2.2-17z"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M8.8 10.5l2.1 7.2 3.1-5 3.1 5 2.1-7.2"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span class="cinema-brand__text">Shaderwright</span>
+        </a>
+      </div>
+
+      <div class="cinema-topbar__center">
+        <nav class="cinema-nav" aria-label="Primary sections">
+          <button type="button" class="cinema-nav__btn" data-act="work">
+            <span>Work</span>
+          </button>
+          <button type="button" class="cinema-nav__btn" data-act="vision">
+            <span>Vision</span>
+          </button>
+          <button type="button" class="cinema-nav__btn" data-act="lab">
+            <span>Lab</span>
+          </button>
+          <button type="button" class="cinema-nav__btn" data-act="scope">
+            <span>Pricing</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="cinema-topbar__right">
+        <!-- Minimal Icon Sound Toggle (Off by Default) -->
+        <button
+          type="button"
+          id="audio-toggle-btn"
+          class="audio-icon-btn"
+          aria-pressed="false"
+          aria-label="Toggle studio soundscape"
+          title="Toggle studio soundscape"
+        >
+          <svg
+            class="audio-icon audio-icon--off"
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.5 7.5h3.2L10.5 4v12l-3.8-3.5H3.5v-5z"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M13.5 8l3.5 4m0-4l-3.5 4"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
+          </svg>
+          <svg
+            class="audio-icon audio-icon--on"
+            viewBox="0 0 20 20"
+            width="16"
+            height="16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M3.5 7.5h3.2L10.5 4v12l-3.8-3.5H3.5v-5z"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linejoin="round"
+            />
+            <path
+              d="M13.4 7.2a4 4 0 0 1 0 5.6m2.2-7.8a7 7 0 0 1 0 10"
+              stroke="currentColor"
+              stroke-width="1.4"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span id="audio-toggle-label" class="sr-only">Sound Off</span>
+        </button>
+
+        <!-- Primary Sharp Ember CTA -->
+        <button type="button" id="hud-cta-btn" class="cinema-cta-btn">
+          <span>Start a project</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Ultra-Minimal Right-Edge Scroll Progress Hairline -->
+    <aside class="cinema-rail" aria-label="Scroll progress navigation">
+      <div class="cinema-rail__track">
+        <div id="rail-fill" class="cinema-rail__fill"></div>
+        <div class="cinema-rail__dots">
+          <button type="button" class="cinema-rail__dot is-active" data-act="hero" aria-label="Jump to 01 Viewport"></button>
+          <button type="button" class="cinema-rail__dot" data-act="work" aria-label="Jump to 02 Work"></button>
+          <button type="button" class="cinema-rail__dot" data-act="vision" aria-label="Jump to 03 Vision"></button>
+          <button type="button" class="cinema-rail__dot" data-act="lab" aria-label="Jump to 04 Concept Lab"></button>
+          <button type="button" class="cinema-rail__dot" data-act="scope" aria-label="Jump to 05 Pricing & Scope"></button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Bottom 4-Column Architectural Spec & Trust Bar -->
+    <footer class="cinema-bottombar" role="contentinfo">
+      <div class="spec-grid">
+        <div class="spec-cell">
+          <span class="spec-cell__label">Concept sketch</span>
+          <span class="spec-cell__value">48 hours</span>
+        </div>
+
+        <div class="spec-cell">
+          <span class="spec-cell__label">Stack</span>
+          <span class="spec-cell__value">Three.js, GLSL, Vite</span>
+        </div>
+
+        <div class="spec-cell">
+          <span class="spec-cell__label">Active stage</span>
+          <span class="spec-cell__value tnum">
+            <span id="hud-act-label">01 Viewport</span>
+            <span class="spec-cell__sep" aria-hidden="true">·</span>
+            <span id="hud-temp-readout">60 FPS</span>
+          </span>
+        </div>
+
+        <div class="spec-cell spec-cell--actions">
+          <span class="spec-cell__label">Studio</span>
+          <div class="spec-cell__links">
+            <button type="button" class="hud-trust-link" data-open-trust="about">About</button>
+            <button type="button" class="hud-trust-link" data-open-trust="process">Process</button>
+            <button type="button" class="hud-trust-link" data-open-trust="faq">FAQ</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="scroll-cue" class="cinema-scroll-cue" aria-hidden="true">
+        <span class="cinema-scroll-cue__bar"></span>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ======================================================================
+       5-STAGE CHOREOGRAPHED SEMANTIC DOM OVERLAY
+       ====================================================================== -->
+  <main id="cinema-stage" class="cinema-stage" aria-label="Shaderwright Interactive Portfolio">
+    <!-- ====================================================================
+         STAGE 01 — OPTICAL VIEWPORT HERO & LIVE GLSL UNIFORM INSPECTOR
+         ==================================================================== -->
+    <section
+      id="act-hero"
+      class="cinema-act act-hero"
+      data-act-section="hero"
+      aria-label="01 Viewport — Real-Time 3D Websites Written in GLSL"
+    >
+      <!-- Top-Right Render Pipeline Switcher: Wire | Flat | Lit | Final -->
+      <div class="hero-toolbar" data-interactive>
+        <div
+          id="render-mode-switcher"
+          class="pipeline-switcher"
+          role="group"
+          aria-label="3D Render Pipeline Pass"
+        >
+          <button type="button" class="pipeline-btn" data-render-mode="wire" aria-pressed="false">Wire</button>
+          <button type="button" class="pipeline-btn" data-render-mode="flat" aria-pressed="false">Flat</button>
+          <button type="button" class="pipeline-btn" data-render-mode="lit" aria-pressed="false">Lit</button>
+          <button type="button" class="pipeline-btn is-active" data-render-mode="final" aria-pressed="true">Final</button>
+        </div>
+      </div>
+
+      <!-- Main Hero Asymmetric Viewport Grid -->
+      <div class="hero-grid">
+        <!-- Left Architectural Editorial Column -->
+        <div class="hero-copy-col">
+          <div class="hero-eyebrow-line">
+            <span class="hero-eyebrow">WebGL studio · remote worldwide</span>
+            <span class="hero-eyebrow__rule" aria-hidden="true"></span>
+          </div>
+
+          <h1 class="hero-headline">
+            Real-time 3D websites,<br />
+            written in <span class="hero-headline__accent">GLSL.</span>
+          </h1>
+
+          <p class="hero-subcopy">
+            For filmmakers, motion studios and independent creatives. See a live concept sketch
+            in 48 hours, before you commit.
+          </p>
+
+          <div class="hero-actions" data-interactive>
+            <button type="button" id="hero-try-lab-btn" class="btn-primary">
+              <span>See your name on it</span>
+            </button>
+            <button type="button" id="hero-enter-work-btn" class="btn-outline">
+              <span>View work</span>
+            </button>
+          </div>
+
+          <div class="hero-interaction-cue" data-interactive>
+            <span>Drag to rotate</span>
+            <span aria-hidden="true">·</span>
+            <span>Scroll to explore</span>
+            <span id="hero-availability-badge" class="hero-avail-inline" hidden>
+              <span aria-hidden="true">·</span>
+              <span class="hero-avail-inline__dot" aria-hidden="true"></span>
+              <span id="hero-availability-text">Open for 2 projects</span>
+            </span>
+          </div>
+        </div>
+
+        <!-- Center Open Aperture for Live Refracting 3D Crystal Artifact -->
+        <div class="hero-aperture" aria-hidden="true"></div>
+
+        <!-- Right Collapsible Live GLSL Shader Inspector -->
+        <aside
+          id="shader-inspector"
+          class="shader-inspector"
+          aria-label="Live GLSL Uniform Inspector"
+          data-interactive
+        >
+          <div class="shader-inspector__head">
+            <button
+              type="button"
+              id="shader-collapse-btn"
+              class="shader-inspector__toggle"
+              aria-expanded="true"
+              aria-controls="shader-inspector-body"
+            >
+              <span class="shader-inspector__title">Shader uniforms</span>
+              <span class="shader-inspector__chev" aria-hidden="true">−</span>
+            </button>
+
+            <button
+              type="button"
+              id="shader-source-btn"
+              class="shader-inspector__code-btn"
+              title="Inspect full fragment shader GLSL"
+              aria-label="Inspect full fragment shader source"
+            >
+              &lt;/&gt;
+            </button>
+          </div>
+
+          <div id="shader-inspector-body" class="shader-inspector__body">
+            <!-- Compact Live-Mutating GLSL Fragment Snippet (Fits Width Without Scrollbar) -->
+            <pre class="shader-code tnum" aria-label="Active GLSL uniform values"><code><span class="tok-kw">float</span> uIOR = <span id="code-ior" class="tok-num">1.45</span>;
+<span class="tok-kw">float</span> uDisp = <span id="code-disp" class="tok-num">0.20</span>;
+<span class="tok-kw">vec3</span> c = <span class="tok-fn">refract6</span>(N,V,uIOR);
+<span class="tok-var">gl_FragColor</span> = <span class="tok-kw">vec4</span>(c,<span class="tok-num">1.0</span>);</code></pre>
+
+            <!-- Real-Time Uniform Sliders -->
+            <div class="shader-controls">
+              <div class="shader-slider-row">
+                <div class="shader-slider-meta">
+                  <label for="slider-ior">IOR</label>
+                  <span id="val-ior" class="tnum">1.45</span>
+                </div>
+                <input
+                  id="slider-ior"
+                  type="range"
+                  class="shader-range"
+                  min="1.05"
+                  max="2.20"
+                  step="0.01"
+                  value="1.45"
+                />
+              </div>
+
+              <div class="shader-slider-row">
+                <div class="shader-slider-meta">
+                  <label for="slider-dispersion">Dispersion</label>
+                  <span id="val-dispersion" class="tnum">0.20</span>
+                </div>
+                <input
+                  id="slider-dispersion"
+                  type="range"
+                  class="shader-range"
+                  min="0.00"
+                  max="0.60"
+                  step="0.01"
+                  value="0.20"
+                />
+              </div>
+
+              <button type="button" id="shader-reset-btn" class="shader-reset-btn">
+                Reset
+              </button>
+            </div>
+
+            <div class="shader-inspector__foot tnum">
+              <span>THREE r170</span>
+              <span aria-hidden="true">·</span>
+              <span id="gpu-readout" class="shader-inspector__gpu">WebGL 2.0</span>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         STAGE 02 — SPATIAL 16:10 WORK TUNNEL & ARCHITECTURAL DOCK
+         ==================================================================== -->
+    <section
+      id="act-work"
+      class="cinema-act act-work"
+      data-act-section="work"
+      aria-label="02 Selected Work"
+    >
+      <div class="act-work__header">
+        <span class="act-work__code">02 / SELECTED WORK</span>
+        <span class="act-work__sep" aria-hidden="true">—</span>
+        <span class="act-work__hint">Click any frame or scroll</span>
+      </div>
+
+      <div class="work-dock" data-interactive>
+        <div class="work-dock__meta">
+          <div id="work-dock-eyebrow" class="work-dock__eyebrow">PRJ-01 · CONCEPT · 2026</div>
+          <h2 id="work-dock-title" class="work-dock__title">Project 01 — Director Reel</h2>
+          <p id="work-dock-sub" class="work-dock__sub">
+            Obsidian-ground portfolio architecture built for instant 4K reel playback and scannable credits.
+          </p>
+        </div>
+
+        <div class="work-dock__right">
+          <div id="work-pager" class="work-pager" role="group" aria-label="Select project screen"></div>
+          <button type="button" id="work-dock-open-btn" class="work-dock__cta">
+            <span>Open dossier</span>
+            <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         STAGE 03 — STARK GALLERY BONE MONOGRAPH & 3 VERIFIABLE FACTS
+         ==================================================================== -->
+    <section
+      id="act-vision"
+      class="cinema-act act-vision"
+      data-act-section="vision"
+      aria-label="03 Vision — Why Shaderwright"
+    >
+      <div class="act-vision__left">
+        <span id="vision-eyebrow" class="act-vision__eyebrow">03 / WHY SHADERWRIGHT</span>
+        <h2 id="vision-headline" class="act-vision__headline">
+          Most creative portfolios look like everyone else's. Yours shouldn't.
+        </h2>
+        <p id="vision-subcopy" class="act-vision__subcopy">
+          We build custom real-time 3D and editorial websites from scratch—plain structure,
+          legible type, and shaders that earn their keep.
+        </p>
+      </div>
+
+      <div class="act-vision__spacer" aria-hidden="true"></div>
+
+      <div id="vision-facts" class="act-vision__pillars"></div>
+    </section>
+
+    <!-- ====================================================================
+         STAGE 04 — LIVE CONCEPT LAB ("YOUR WEBSITE, INC.")
+         ==================================================================== -->
+    <section
+      id="act-lab"
+      class="cinema-act act-lab"
+      data-act-section="lab"
+      aria-label="04 Live Concept Lab"
+    >
+      <div class="lab-header">
+        <div class="lab-title-block">
+          <span class="lab-eyebrow">04 / LIVE CONCEPT LAB</span>
+          <h2 class="lab-title">Your Website, <em>Inc.</em></h2>
+        </div>
+
+        <div class="lab-input-zone" data-interactive>
+          <form id="lab-brand-form" class="lab-brand-bar">
+            <input
+              type="text"
+              id="lab-brand-input"
+              class="lab-brand-bar__input"
+              maxlength="40"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Type your name or studio to preview live"
+              placeholder="Type your name or studio..."
+            />
+            <button
+              type="button"
+              id="lab-brand-clear"
+              class="lab-brand-bar__clear"
+              aria-label="Reset studio name"
+              hidden
+            >
+              ✕
+            </button>
+            <button
+              type="submit"
+              class="lab-brand-bar__submit"
+              aria-label="Apply studio name across all three website directions"
+            >
+              Apply
+            </button>
+          </form>
+
+          <div class="lab-presets-row">
+            <div id="lab-presets" class="lab-presets" aria-label="Sample Studio Names">
+              <span class="lab-presets__label">Try:</span>
+              <button type="button" class="lab-preset-chip is-active" data-preset="Maya Rao Films">Maya Rao Films</button>
+              <button type="button" class="lab-preset-chip" data-preset="Kova Motion">Kova Motion</button>
+              <button type="button" class="lab-preset-chip" data-preset="Vesper Cuts">Vesper Cuts</button>
+              <button type="button" class="lab-preset-chip" data-preset="Northbound Studio">Northbound Studio</button>
+              <button type="button" id="lab-share-btn" class="lab-share-btn" title="Copy shareable link for this brand preview">
+                Copy link
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3 Razor-Sharp Specimen Frames -->
+      <div id="lab-cards-grid" class="lab-cards-grid" data-interactive>
+        <!-- 01 Dark Cinema (Anamorphic 2.39:1 Monitor Framing) -->
+        <article class="lab-card" data-lab-card="0" tabindex="0" role="button" aria-pressed="false">
+          <div class="lab-card__preview lab-card__preview--film">
+            <div class="lab-art-bg" aria-hidden="true">
+              <svg class="lab-art-svg" viewBox="0 0 340 184" fill="none" preserveAspectRatio="xMaxYMid slice">
+                <defs>
+                  <linearGradient id="labAnamorphic" x1="170" y1="74" x2="334" y2="74" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stop-color="#FF441A" stop-opacity="0" />
+                    <stop offset="52%" stop-color="#FF441A" stop-opacity="0.58" />
+                    <stop offset="76%" stop-color="#FFBF80" stop-opacity="0.92" />
+                    <stop offset="100%" stop-color="#2555FF" stop-opacity="0.25" />
+                  </linearGradient>
+                  <radialGradient id="labFilmHalo" cx="80%" cy="42%" r="48%">
+                    <stop offset="0%" stop-color="#FF441A" stop-opacity="0.22" />
+                    <stop offset="100%" stop-color="#070708" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <rect width="340" height="184" fill="#070708" />
+                <rect width="340" height="184" fill="url(#labFilmHalo)" />
+                <!-- 2.39:1 Cinema Monitor Gate -->
+                <rect x="200" y="34" width="126" height="78" fill="#0C0C0F" stroke="#F4F1EA" stroke-opacity="0.18" />
+                <line x1="200" y1="45" x2="326" y2="45" stroke="#F4F1EA" stroke-opacity="0.1" />
+                <line x1="200" y1="101" x2="326" y2="101" stroke="#F4F1EA" stroke-opacity="0.1" />
+                <rect x="204" y="72.5" width="118" height="3" fill="url(#labAnamorphic)" />
+                <circle cx="276" cy="74" r="18" stroke="#F4F1EA" stroke-opacity="0.24" stroke-width="0.9" />
+                <path d="M210 53h6m-6 0v6M316 93h-6m6 0v-6" stroke="#FF441A" stroke-width="1" data-lab-accent-stroke />
+                <!-- Scrubber Hairline -->
+                <rect x="200" y="120" width="126" height="1.5" fill="#F4F1EA" fill-opacity="0.16" />
+                <rect x="200" y="120" width="52" height="1.5" fill="#FF441A" data-lab-accent-fill />
+              </svg>
+            </div>
+            <div class="lab-mini-top">
+              <span>01 / DARK CINEMA</span>
+              <span class="lab-mini-rec">24 FPS · 2.39</span>
+            </div>
+            <div class="lab-mini-brand" data-brand-full>Maya Rao Films</div>
+            <div class="lab-mini-bottom">
+              <div class="lab-mini-tag">Direct reel playback.</div>
+              <span class="lab-mini-pill lab-mini-pill--ghost">Watch Reel</span>
+            </div>
+          </div>
+          <div class="lab-card__footer">
+            <div class="lab-card__meta">
+              <span class="lab-card__name"><span>01</span>Dark Cinema</span>
+              <span class="lab-card__metric">4K poster reel · Credits index · Direct booking</span>
+            </div>
+            <button type="button" class="lab-inspect-btn" data-inspect-concept="0">
+              <span>Inspect</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- 02 Editorial Grid (Swiss Architectural Layout on Gallery Bone) -->
+        <article class="lab-card is-selected" data-lab-card="1" tabindex="0" role="button" aria-pressed="true">
+          <div class="lab-card__preview lab-card__preview--bauhaus">
+            <div class="lab-art-bg" aria-hidden="true">
+              <svg class="lab-art-svg" viewBox="0 0 340 184" fill="none" preserveAspectRatio="xMaxYMid slice">
+                <rect width="340" height="184" fill="#F2EFE9" />
+                <g stroke="#0E0E10" stroke-opacity="0.1" stroke-width="1">
+                  <line x1="112" y1="34" x2="112" y2="184" />
+                  <line x1="224" y1="34" x2="224" y2="184" />
+                  <line x1="0" y1="110" x2="340" y2="110" />
+                </g>
+                <rect x="0" y="0" width="340" height="34" fill="#FAF8F4" />
+                <line x1="0" y1="34" x2="340" y2="34" stroke="#0E0E10" stroke-opacity="0.14" />
+                <polygon points="246,34 316,34 270,184 200,184" fill="#FF441A" data-lab-accent-fill />
+                <polygon points="296,58 340,58 340,184 254,184" fill="#0E0E10" />
+              </svg>
+            </div>
+            <div class="lab-mini-top lab-mini-top--safe">
+              <span class="lab-mini-mono" data-brand-monogram>M</span>
+              <span>SWISS GRID</span>
+            </div>
+            <div class="lab-mini-brand" data-brand-full>Maya Rao Films</div>
+            <div class="lab-mini-bottom">
+              <div class="lab-mini-tag">Structured Swiss grid.</div>
+              <span class="lab-mini-pill lab-mini-pill--dark">View Index</span>
+            </div>
+          </div>
+          <div class="lab-card__footer">
+            <div class="lab-card__meta">
+              <span class="lab-card__name"><span>02</span>Editorial Grid</span>
+              <span class="lab-card__metric">Swiss grid · Case study system · Editable CMS</span>
+            </div>
+            <button type="button" class="lab-inspect-btn" data-inspect-concept="1">
+              <span>Inspect</span>
+            </button>
+          </div>
+        </article>
+
+        <!-- 03 Real-Time 3D (Live Rotating 3D Canvas Over Obsidian Drafting Grid) -->
+        <article class="lab-card" data-lab-card="2" tabindex="0" role="button" aria-pressed="false">
+          <div class="lab-card__preview lab-card__preview--motion">
+            <div class="lab-art-bg" aria-hidden="true">
+              <svg class="lab-art-svg" viewBox="0 0 340 184" fill="none" preserveAspectRatio="xMaxYMid slice" style="position:absolute;inset:0;">
+                <defs>
+                  <radialGradient id="lab3dGlow" cx="74%" cy="54%" r="48%">
+                    <stop offset="0%" stop-color="#2555FF" stop-opacity="0.30" />
+                    <stop offset="62%" stop-color="#FF441A" stop-opacity="0.12" />
+                    <stop offset="100%" stop-color="#070708" stop-opacity="0" />
+                  </radialGradient>
+                </defs>
+                <rect width="340" height="184" fill="#070708" />
+                <rect width="340" height="184" fill="url(#lab3dGlow)" />
+                <g stroke="#F4F1EA" stroke-opacity="0.06" stroke-width="1">
+                  <line x1="210" y1="0" x2="210" y2="184" />
+                  <line x1="275" y1="0" x2="275" y2="184" />
+                  <line x1="170" y1="62" x2="340" y2="62" />
+                  <line x1="170" y1="122" x2="340" y2="122" />
+                </g>
+              </svg>
+              <!-- Live 60fps 3D Wireframe Canvas Driven by js/main.js -->
+              <canvas id="lab-3d-canvas" class="lab-art-svg" style="position:relative;z-index:1;"></canvas>
+            </div>
+            <div class="lab-mini-top">
+              <span>03 / REAL-TIME 3D</span>
+              <span>WEBGL</span>
+            </div>
+            <div class="lab-mini-brand" data-brand-full>Maya Rao Films</div>
+            <div class="lab-mini-bottom">
+              <div class="lab-mini-tag">Custom GLSL shaders.</div>
+              <span class="lab-mini-pill lab-mini-pill--ghost">Explore 3D</span>
+            </div>
+          </div>
+          <div class="lab-card__footer">
+            <div class="lab-card__meta">
+              <span class="lab-card__name"><span>03</span>Real-Time 3D</span>
+              <span class="lab-card__metric">Three.js scene · Custom GLSL · Mobile fallback</span>
+            </div>
+            <button type="button" class="lab-inspect-btn" data-inspect-concept="2">
+              <span>Inspect</span>
+            </button>
+          </div>
+        </article>
+      </div>
+
+      <!-- Lab Architectural Action Strip -->
+      <div class="lab-footer-bar" data-interactive>
+        <div class="lab-footer-bar__proof">
+          <span class="lab-footer-bar__mono" data-brand-monogram>M</span>
+          <span>
+            Free 48-hour homepage sketch for <strong data-brand-full>Maya Rao Films</strong>
+            — <span id="lab-proof-fact">Swiss grid · Case study system · Editable CMS</span>
+          </span>
+        </div>
+
+        <button type="button" id="lab-claim-btn" class="btn-primary">
+          <span>Start with the free sketch</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         STAGE 05 — ARCHITECTURAL COMMISSION SHEET & BUDGET OFFER
+         ==================================================================== -->
+    <section
+      id="act-scope"
+      class="cinema-act act-scope"
+      data-act-section="scope"
+      aria-label="05 Pricing & Scope Commission Sheet"
+    >
+      <div class="scope-grid">
+        <!-- Left: Hairline-Ruled Deliverables Specification Sheet -->
+        <div class="scope-panel" data-interactive>
+          <div class="scope-panel__head">
+            <div class="scope-eyebrow">05 / COMMISSION SPECIFICATION</div>
+            <h2 class="scope-heading">Pick what you need. Propose your budget.</h2>
+          </div>
+
+          <div id="scope-modules" class="scope-modules" role="group" aria-label="Deliverable Modules"></div>
+        </div>
+
+        <!-- Right: Proposed Offer & Turnaround Column -->
+        <div class="scope-panel scope-summary" data-interactive>
+          <div>
+            <div class="scope-summary-top">
+              <div class="scope-eyebrow">PROPOSED OFFER</div>
+              <div id="scope-currency-bar" class="scope-currency-bar" role="group" aria-label="Choose currency">
+                <button type="button" class="scope-currency-btn is-active" data-currency="USD" aria-pressed="true">USD</button>
+                <button type="button" class="scope-currency-btn" data-currency="INR" aria-pressed="false">INR</button>
+                <button type="button" class="scope-currency-btn" data-currency="EUR" aria-pressed="false">EUR</button>
+              </div>
+            </div>
+
+            <div class="scope-totals">
+              <div class="scope-offer-display">
+                <span id="scope-offer-formatted" class="scope-totals__amount tnum">$2,500</span>
+                <span id="scope-offer-code" class="scope-offer-code">USD</span>
+              </div>
+
+              <div class="scope-offer-controls">
+                <label class="scope-offer-label" for="scope-offer-input">
+                  Enter or adjust your proposed budget
+                </label>
+                <div class="scope-offer-inputs">
+                  <span id="scope-offer-symbol" class="scope-offer-symbol" aria-hidden="true">$</span>
+                  <input
+                    id="scope-offer-input"
+                    type="number"
+                    class="scope-offer-input tnum"
+                    min="500"
+                    max="15000"
+                    step="100"
+                    value="2500"
+                    inputmode="numeric"
+                  />
+                </div>
+                <input
+                  id="scope-offer-range"
+                  type="range"
+                  class="shader-range"
+                  min="500"
+                  max="15000"
+                  step="100"
+                  value="2500"
+                  aria-label="Adjust proposed budget offer"
+                />
+              </div>
+
+              <div class="scope-totals__sub" tabindex="0">
+                <span>Estimated Turnaround</span>
+                <strong id="scope-total-days" class="tnum" title="2 + 10 + 5 days">~17 days</strong>
+              </div>
+              <div id="scope-days-breakdown" class="scope-breakdown-line tnum">
+                Breakdown: 2 + 10 + 5 days
+              </div>
+            </div>
+          </div>
+
+          <div class="scope-context-box">
+            <div class="scope-context-row">
+              <span>Studio / Brand</span>
+              <strong id="scope-ctx-brand" data-brand-full>Maya Rao Films</strong>
+            </div>
+            <div class="scope-context-row">
+              <span>Selected Direction</span>
+              <strong id="scope-ctx-direction">02 · Editorial Grid</strong>
+            </div>
+            <div class="scope-context-row">
+              <span>Free Sketch</span>
+              <strong>1 homepage · 48h · No obligation</strong>
+            </div>
+          </div>
+
+          <button type="button" id="scope-launch-btn" class="btn-primary scope-launch-btn">
+            <span>Start with the free sketch</span>
+          </button>
+
+          <p class="scope-disclaimer">
+            Estimate only. Every offer is reviewed personally within 24 hours—we either accept
+            your number or suggest a tighter scope that fits.
+          </p>
+
+          <div class="scope-studio-foot">
+            <div class="scope-studio-seal">
+              <span class="scope-seal-badge" aria-hidden="true">SW</span>
+              <span>Shaderwright · <a id="scope-contact-email" href="mailto:demo@gmail.com">demo@gmail.com</a></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================================================================
+       STAGE 02 RAYCAST CURSOR RETICLE ("INSPECT")
+       ====================================================================== -->
+  <div id="work-reticle" class="work-reticle" aria-hidden="true">
+    <span class="work-reticle__dot"></span>
+    <span id="work-reticle-label">INSPECT</span>
+  </div>
+
+  <!-- ======================================================================
+       OVERLAYS MOUNT ROOT (INSPECTOR, DOSSIER, KICKOFF, TRUST & GLSL SOURCE)
+       ====================================================================== -->
+  <div id="overlays-root" data-interactive></div>
+
+  <!-- Graceful Fallback when JavaScript is Disabled -->
+  <noscript>
+    <div style="position:fixed;inset:0;z-index:200;display:grid;place-items:center;background:#070708;color:#F4F1EA;padding:32px;font-family:sans-serif;text-align:center;">
+      <div>
+        <h1>Shaderwright — Real-Time 3D Websites, Written in GLSL</h1>
+        <p>Enable JavaScript to inspect the interactive 3D WebGL stage, or email demo@gmail.com.</p>
+      </div>
+    </div>
+  </noscript>
+
+  <!-- Master Shaderwright Orchestrator -->
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
