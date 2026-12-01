@@ -267,15 +267,13 @@ align-items: center;
 gap: 16px;
 padding: 0 var(--hud-pad-x);
 border-bottom: 1px solid var(--line-on-dark);
-background: rgba(7, 7, 8, 0.56);
-backdrop-filter: blur(12px);
--webkit-backdrop-filter: blur(12px);
+background: rgba(10, 10, 12, 0.94);
 pointer-events: none;
 transition: background-color 0.35s ease, border-color 0.35s ease;
 }
 
 body.is-light-theme .cinema-topbar {
-background: var(--gallery-glass);
+background: rgba(242, 239, 233, 0.96);
 border-bottom-color: var(--line-on-bone);
 }
 
@@ -464,7 +462,7 @@ transform: translateY(-1px);
 .cinema-rail {
   position: fixed;
   top: 50%;
-  right: 10px;
+  right: 12px;
   left: auto;
   transform: translateY(-50%);
   display: flex;
@@ -472,8 +470,15 @@ transform: translateY(-1px);
   align-items: center;
   gap: 10px;
   pointer-events: none;
-  z-index: 46;
+  z-index: 40;
   opacity: 0.72;
+  transition: opacity 0.25s var(--ease-editorial), visibility 0.25s ease;
+}
+
+.cinema-rail:has(.cinema-rail__dot[data-act="hero"].is-active),
+body[data-stage="01"] .cinema-rail {
+  opacity: 0;
+  visibility: hidden;
 }
 
 .cinema-rail__track {
@@ -549,15 +554,13 @@ display: flex;
 align-items: stretch;
 padding: 0 var(--hud-pad-x);
 border-top: 1px solid var(--line-on-dark);
-background: rgba(7, 7, 8, 0.72);
-backdrop-filter: blur(12px);
--webkit-backdrop-filter: blur(12px);
+background: rgba(10, 10, 12, 0.94);
 pointer-events: auto;
 transition: background-color 0.35s ease, border-color 0.35s ease;
 }
 
 body.is-light-theme .cinema-bottombar {
-background: var(--gallery-glass);
+background: rgba(242, 239, 233, 0.96);
 border-top-color: var(--line-on-bone);
 }
 
@@ -585,7 +588,7 @@ padding-left: 0;
 
 .spec-cell:last-child {
 border-right: none;
-padding-right: 16px;
+padding-right: 0;
 }
 
 body.is-light-theme .spec-cell {
@@ -648,9 +651,9 @@ body.is-light-theme .hud-trust-link:hover {
 color: var(--accent-ember-deep);
 }
 
-/* Right-Edge Scroll Cue Indicator */
+/* Right-Edge Scroll Cue Indicator (Hidden when 4-column bottom spec bar is active) */
 .cinema-scroll-cue {
-display: flex;
+display: none;
 align-items: center;
 padding-left: 14px;
 transition: opacity 0.35s ease;
@@ -710,9 +713,7 @@ min-height: 44px;
 padding: 0 22px;
 border-radius: var(--radius-sharp);
 border: 1px solid var(--line-on-dark-strong);
-background: rgba(7, 7, 8, 0.52);
-backdrop-filter: blur(8px);
--webkit-backdrop-filter: blur(8px);
+background: rgba(10, 10, 12, 0.94);
 color: var(--ink-on-dark);
 font-family: var(--font-grotesk);
 font-size: var(--text-ui);
@@ -781,9 +782,7 @@ align-items: center;
 padding: 3px;
 border-radius: var(--radius-card);
 border: 1px solid var(--line-on-dark);
-background: var(--void-glass);
-backdrop-filter: blur(10px);
--webkit-backdrop-filter: blur(10px);
+background: rgba(10, 10, 12, 0.94);
 }
 
 .pipeline-btn {
@@ -919,12 +918,17 @@ width: 264px;
 justify-self: end;
 border-radius: var(--radius-card);
 border: 1px solid var(--line-on-dark);
-background: var(--void-glass);
-backdrop-filter: blur(14px);
--webkit-backdrop-filter: blur(14px);
+background: rgba(10, 10, 12, 0.94);
 box-shadow: var(--shadow-panel-dark);
 overflow: hidden;
 transition: border-color var(--dur-fast) ease;
+}
+
+@media (min-width: 1100px) {
+  .hero-toolbar,
+  .hero-grid {
+    padding-right: 24px;
+  }
 }
 
 .shader-inspector:hover {
@@ -1148,9 +1152,7 @@ gap: 10px;
 padding: 6px 14px;
 border-radius: var(--radius-sharp);
 border: 1px solid var(--line-on-dark);
-background: var(--void-glass);
-backdrop-filter: blur(10px);
--webkit-backdrop-filter: blur(10px);
+background: rgba(10, 10, 12, 0.94);
 font-family: var(--font-mono);
 font-size: var(--text-micro);
 letter-spacing: 0.1em;
@@ -1176,9 +1178,7 @@ opacity: 0.35;
   padding: 12px 18px;
   border-radius: 2px;
   border: 1px solid var(--line-on-dark);
-  background: rgba(11, 11, 13, 0.9);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(10, 10, 12, 0.94);
 }
 
 .work-dock__meta {
@@ -1433,9 +1433,7 @@ gap: 6px;
 padding: 4px 4px 4px 14px;
 border-radius: var(--radius-sharp);
 border: 1px solid var(--line-on-dark-strong);
-background: var(--void-glass);
-backdrop-filter: blur(12px);
--webkit-backdrop-filter: blur(12px);
+background: rgba(10, 10, 12, 0.94);
 transition: border-color var(--dur-fast) ease;
 }
 
@@ -1805,9 +1803,7 @@ gap: 18px;
 padding: 12px 16px;
 border-radius: var(--radius-card);
 border: 1px solid var(--line-on-dark);
-background: var(--void-glass);
-backdrop-filter: blur(12px);
--webkit-backdrop-filter: blur(12px);
+background: rgba(10, 10, 12, 0.94);
 }
 
 .lab-footer-bar__proof {

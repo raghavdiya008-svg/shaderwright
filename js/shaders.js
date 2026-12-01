@@ -61,6 +61,7 @@ export const OPTICAL_CRYSTAL_SHADER = {
     uniform float uPulse;        // Interactive impulse (0.0 -> 1.0)
     uniform float uOpacity;      // Stage envelope opacity
     uniform float uVelocity;     // Scroll velocity coupling
+    uniform float uLiteMode;     // 0.0: Hardware 3-tap FBO | 1.0: Software analytic glass
     uniform vec2 uPointer;       // Normalized pointer (0..1)
     uniform vec2 uResolution;    // Drawing buffer pixels
     uniform sampler2D uBackbuffer;
@@ -72,50 +73,28 @@ export const OPTICAL_CRYSTAL_SHADER = {
     varying vec3 vBary;
     varying vec2 vUv;
 
-    // Safe power helper (prevents NaN artifacts on D3D11 / Intel Iris drivers)
     float spow(float x, float p) {
       return pow(max(x, 0.0001), p);
     }
 
-    // 6-band physical spectral weighting (Red -> Amber -> Yellow -> Cyan -> Cobalt -> Violet)
-    vec3 spectralWeight(float t) {
-      vec3 r = vec3(1.00, 0.14, 0.04) * exp(-pow((t - 0.08) * 3.8, 2.0));
-      vec3 o = vec3(1.00, 0.56, 0.10) * exp(-pow((t - 0.28) * 4.0, 2.0));
-      vec3 g = vec3(0.45, 0.96, 0.42) * exp(-pow((t - 0.48) * 4.0, 2.0));
-      vec3 c = vec3(0.12, 0.80, 1.00) * exp(-pow((t - 0.68) * 4.0, 2.0));
-      vec3 b = vec3(0.24, 0.40, 1.00) * exp(-pow((t - 0.88) * 3.8, 2.0));
-      return r + o + g + c + b;
-    }
-
-    // Studio softbox reflection evaluator (sharp darkroom softboxes + negative-fill black strips)
     vec3 sampleStudioSoftboxes(vec3 R, vec2 ptr, float lightMix) {
       vec3 d = normalize(R + vec3(0.0001));
       float az = atan(d.x, d.z);
       float el = d.y;
 
-      // Primary tall left architectural softbox (sharp vertical specular ribbon)
-      float sb1X = smoothstep(0.36, 0.14, abs(az + 0.95 - ptr.x * 0.45));
-      float sb1Y = smoothstep(0.68, 0.28, abs(el - 0.26 + ptr.y * 0.25));
-      float sb1 = sb1X * sb1Y;
-
-      // Secondary narrow right cool-ice rim strip
-      float sb2X = smoothstep(0.22, 0.06, abs(az - 1.18 - ptr.x * 0.35));
-      float sb2Y = smoothstep(0.74, 0.20, abs(el - 0.05));
-      float sb2 = sb2X * sb2Y;
-
-      // Lower ember floor-bounce strip (warm reflection under lower crystal bevels)
+      float sb1 = smoothstep(0.36, 0.14, abs(az + 0.95 - ptr.x * 0.45))
+                * smoothstep(0.68, 0.28, abs(el - 0.26 + ptr.y * 0.25));
+      float sb2 = smoothstep(0.22, 0.06, abs(az - 1.18 - ptr.x * 0.35))
+                * smoothstep(0.74, 0.20, abs(el - 0.05));
       float sb3 = smoothstep(-0.08, -0.58, el) * smoothstep(1.3, 0.1, abs(az + 0.15));
-
-      // Overhead skylight bar (dominant in Gallery Bone mode)
       float sky = smoothstep(0.42, 0.88, el);
 
       vec3 darkEnv = vec3(0.015, 0.016, 0.020);
       darkEnv += vec3(1.00, 0.95, 0.88) * sb1 * 1.45;
       darkEnv += vec3(0.66, 0.82, 1.00) * sb2 * 1.10;
-      darkEnv += vec3(1.00, 0.30, 0.11) * sb3 * 0.62;
+      darkEnv += vec3(1.00, 0.30, 0.11) * sb3 * 0.68;
       darkEnv += vec3(0.85, 0.88, 0.96) * sky * 0.28;
 
-      // High-contrast gallery cyclorama with deliberate dark negative-fill flags
       float negFlagLeft  = smoothstep(0.55, 0.15, abs(az + 0.55));
       float negFlagRight = smoothstep(0.45, 0.12, abs(az - 0.72));
       vec3 boneEnv = vec3(0.92, 0.90, 0.86) * (0.52 + 0.48 * sky);
@@ -128,22 +107,19 @@ export const OPTICAL_CRYSTAL_SHADER = {
       return mix(darkEnv, boneEnv, lightMix);
     }
 
-    // Subtle refracted darkroom architecture behind the crystal (enhances FBO depth)
+    // Hoisted single-evaluation refracted darkroom floor & hotspot
     vec3 sampleRefractedEnvironment(vec3 refrDir, float lightMix) {
       vec3 d = normalize(refrDir + vec3(0.0001));
-      // Project onto an imaginary floor plane below the crystal for real internal floor warp
       float tFloor = (-2.15 - vWorldPos.y) / min(d.y, -0.08);
       vec2 hitXZ = vWorldPos.xz + d.xz * clamp(tFloor, 0.0, 14.0);
       vec2 grid = abs(fract(hitXZ * 0.95 - 0.5) - 0.5);
       float line = 1.0 - smoothstep(0.015, 0.055, min(grid.x, grid.y));
       float floorMask = smoothstep(-0.04, -0.24, d.y) * exp(-length(hitXZ) * 0.22);
-
-      // Warm ember floor hotspot refracted cleanly up into the crystal belly
       float baseHotspot = exp(-dot(hitXZ, hitXZ) * 0.85) * floorMask;
 
       vec3 darkRefr = vec3(0.02, 0.022, 0.028);
-      darkRefr += vec3(0.32, 0.36, 0.46) * line * floorMask * 0.42;
-      darkRefr += vec3(1.00, 0.32, 0.10) * baseHotspot * 0.95;
+      darkRefr += vec3(0.36, 0.40, 0.50) * line * floorMask * 0.50;
+      darkRefr += vec3(1.00, 0.32, 0.10) * baseHotspot * 1.10;
 
       vec3 boneRefr = vec3(0.84, 0.82, 0.78);
       boneRefr -= vec3(0.20, 0.19, 0.18) * line * floorMask * 0.35;
@@ -152,7 +128,6 @@ export const OPTICAL_CRYSTAL_SHADER = {
       return mix(darkRefr, boneRefr, lightMix);
     }
 
-    // GGX specular microfacet lobe
     float ggxSpec(vec3 N, vec3 V, vec3 L, float roughness) {
       vec3 H = normalize(L + V + vec3(0.0001));
       float ndh = max(dot(N, H), 0.0);
@@ -162,7 +137,6 @@ export const OPTICAL_CRYSTAL_SHADER = {
       return a2 / max(3.14159265 * denom * denom, 0.0005);
     }
 
-    // ACES Filmic Tonemapper (keeps deep obsidian black and caustic cores luminous)
     vec3 acesFilm(vec3 x) {
       const float a = 2.51;
       const float b = 0.03;
@@ -180,9 +154,7 @@ export const OPTICAL_CRYSTAL_SHADER = {
       float ndotv = clamp(dot(N, V), 0.0, 1.0);
       vec2 ptr = (uPointer - 0.5) * 2.0;
 
-      // ======================================================================
-      // MODE 0: WIRE — Anti-Aliased Barycentric CAD Viewport
-      // ======================================================================
+      // MODE 0: WIRE
       if (uRenderMode < 0.5) {
         float wireEdge = 0.0;
         if (length(vBary) > 0.05) {
@@ -190,8 +162,7 @@ export const OPTICAL_CRYSTAL_SHADER = {
           vec3 a3 = smoothstep(vec3(0.0), dB * 1.25, vBary);
           wireEdge = 1.0 - min(min(a3.x, a3.y), a3.z);
         } else {
-          // Graceful fallback if mesh lacks barycentric attribute
-          vec2 g = abs(fract(vUv * vec2(28.0, 18.0) - 0.5) - 0.5) / max(fwidth(vUv * vec2(28.0, 18.0)), vec2(0.001));
+          vec2 g = abs(fract(vUv * vec2(24.0, 16.0) - 0.5) - 0.5) / max(fwidth(vUv * vec2(24.0, 16.0)), vec2(0.001));
           wireEdge = 1.0 - clamp(min(g.x, g.y), 0.0, 1.0);
         }
 
@@ -208,9 +179,7 @@ export const OPTICAL_CRYSTAL_SHADER = {
         return;
       }
 
-      // ======================================================================
-      // MODE 1: FLAT — Screen-Space Faceted Cut-Quartz Normals
-      // ======================================================================
+      // MODE 1: FLAT
       if (uRenderMode < 1.5) {
         vec3 fN = normalize(cross(dFdx(vWorldPos), dFdy(vWorldPos)) + vec3(0.0001));
         if (dot(fN, V) < 0.0) fN = -fN;
@@ -230,9 +199,7 @@ export const OPTICAL_CRYSTAL_SHADER = {
         return;
       }
 
-      // ======================================================================
-      // MODE 2: LIT — Studio Brushed Dark-Chrome / Smoked-Obsidian PBR
-      // ======================================================================
+      // MODE 2: LIT
       if (uRenderMode < 2.5) {
         vec3 R = reflect(-V, N);
         vec3 env = sampleStudioSoftboxes(R, ptr, uLightMix);
@@ -254,79 +221,67 @@ export const OPTICAL_CRYSTAL_SHADER = {
         return;
       }
 
-      // ======================================================================
-      // MODE 3: FINAL — DEEP OBSIDIAN OPTICAL CRYSTAL & 6-BAND FBO REFRACTION
-      // ======================================================================
+      // MODE 3: FINAL — DEEP OBSIDIAN CRYSTAL (FAST 3-TAP FBO OR ANALYTIC LITE)
       float safeIOR = clamp(uIOR, 1.05, 2.35);
       float safeDisp = clamp(uDispersion, 0.0, 0.65);
 
-      // True dielectric Fresnel (F0 derived directly from uIOR)
       float f0 = pow((safeIOR - 1.0) / (safeIOR + 1.0), 2.0);
       float fresnel = f0 + (1.0 - f0) * spow(1.0 - ndotv, 4.4);
-      float razorRim = spow(1.0 - ndotv, 6.2);
+      float razorRim = spow(1.0 - ndotv, 6.0);
 
-      // 1. 6-Band Spectral Snell Refraction through Live FBO Backbuffer
-      vec2 screenUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
-      vec3 viewNormal = normalize((viewMatrix * vec4(N, 0.0)).xyz + vec3(0.0001));
+      vec3 primaryRefr = refract(-V, N, 1.0 / safeIOR);
+      if (length(primaryRefr) < 0.01) primaryRefr = reflect(-V, N);
 
-      vec3 refractedAccum = vec3(0.0);
-      vec3 weightAccum = vec3(0.0001);
-      float refrScale = (safeIOR - 1.0) * 0.135;
+      // Single hoisted refracted-environment evaluation (6x cheaper than per-band loop)
+      vec3 envRefr = sampleRefractedEnvironment(primaryRefr, uLightMix);
+      vec3 transmitted;
 
-      for (int i = 0; i < 6; i++) {
-        float t = float(i) / 5.0;
-        float bandIOR = safeIOR + (t - 0.5) * safeDisp * 0.55;
-        vec3 refrVec = refract(-V, N, 1.0 / max(bandIOR, 1.02));
-        if (length(refrVec) < 0.01) refrVec = reflect(-V, N); // Total Internal Reflection
+      if (uLiteMode < 0.5) {
+        // Hardware path: fast 3-tap R/G/B FBO chromatic dispersion
+        vec2 screenUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
+        vec2 viewN = normalize((viewMatrix * vec4(N, 0.0)).xyz + vec3(0.0001)).xy;
+        float refrScale = (safeIOR - 1.0) * 0.135;
+        float dispSpread = safeDisp * 0.72;
 
-        float bandShift = refrScale * (1.0 + (t - 0.5) * safeDisp * 1.45);
-        vec2 sampleUv = clamp(screenUv - viewNormal.xy * bandShift, vec2(0.004), vec2(0.996));
+        vec2 uvR = clamp(screenUv - viewN * refrScale * (1.0 - dispSpread), vec2(0.004), vec2(0.996));
+        vec2 uvG = clamp(screenUv - viewN * refrScale,                      vec2(0.004), vec2(0.996));
+        vec2 uvB = clamp(screenUv - viewN * refrScale * (1.0 + dispSpread), vec2(0.004), vec2(0.996));
 
-        vec3 fboSample = texture2D(uBackbuffer, sampleUv).rgb;
-        vec3 envRefr = sampleRefractedEnvironment(refrVec, uLightMix);
-
-        // Blend real FBO backbuffer with crisp darkroom refracted architecture
-        vec3 bandSample = fboSample * 0.72 + envRefr * 0.42;
-        vec3 w = spectralWeight(t);
-        refractedAccum += bandSample * w;
-        weightAccum += w;
+        vec3 fboRGB = vec3(
+          texture2D(uBackbuffer, uvR).r,
+          texture2D(uBackbuffer, uvG).g,
+          texture2D(uBackbuffer, uvB).b
+        );
+        transmitted = fboRGB * 0.72 + envRefr * 0.44;
+      } else {
+        // Software/Lite path: zero FBO reads, pure analytic optical transmission
+        transmitted = envRefr * 0.92 + mix(vec3(0.02, 0.022, 0.028), vec3(0.88, 0.86, 0.82), uLightMix) * 0.25;
       }
-      vec3 transmitted = refractedAccum / weightAccum;
 
-      // 2. Beer-Lambert Volumetric Optical Absorption
-      // Keeps center deep, glassy smoked obsidian (never opaque tan/peach!)
+      // Beer-Lambert optical absorption
       float opticalThickness = mix(0.22, 2.15, spow(ndotv, 0.82));
       vec3 darkAbsorb = exp(-opticalThickness * vec3(1.55, 1.95, 2.40));
       vec3 boneAbsorb = exp(-opticalThickness * vec3(1.38, 1.32, 1.24));
       transmitted *= mix(darkAbsorb, boneAbsorb, uLightMix);
+      transmitted = mix(transmitted, transmitted * 1.32 + vec3(0.008, 0.010, 0.015), 1.0 - uLightMix);
 
-      // Subtle deep-glass clarity floor so refracted background grid remains visible
-      transmitted = mix(transmitted, transmitted * 1.35 + vec3(0.008, 0.010, 0.015), 1.0 - uLightMix);
-
-      // 3. Razor-Sharp Internal Total-Internal-Reflection Caustic Filaments
-      // Matches the crisp sweeping amber & ice-blue internal light blades in the reference
-      vec3 primaryRefr = refract(-V, N, 1.0 / safeIOR);
-      if (length(primaryRefr) < 0.01) primaryRefr = reflect(-V, N);
+      // Internal Total-Internal-Reflection Caustic Filaments
       vec3 internalBounce = reflect(primaryRefr, -N);
-
       float flutePhase = atan(vLocalPos.z, vLocalPos.x) * 3.0 + vLocalPos.y * 1.45;
-      float dispBoost = 0.55 + safeDisp * 1.85;
+      float dispBoost = 0.58 + safeDisp * 1.80;
 
-      // Crisp incandescent ember/amber internal caustic blade (sweeps lower-left & spine)
       vec3 emberAxis = normalize(vec3(-0.72 + ptr.x * 0.35, -0.34 + sin(uTime * 0.35) * 0.08, 0.60));
       float caustEmberRaw = max(dot(internalBounce, emberAxis), 0.0);
       float caustBladeA = spow(caustEmberRaw, 18.0) * 1.15;
       float caustCoreA  = spow(caustEmberRaw, 46.0) * 1.55;
       float fluteModA   = 0.55 + 0.45 * spow(0.5 + 0.5 * sin(flutePhase - uTime * 0.45), 3.0);
 
-      // Sharp optical ice-blue / silver internal caustic ribbon (right bevel)
       vec3 iceAxis = normalize(vec3(0.76 - ptr.x * 0.30, 0.28, 0.58));
       float caustIceRaw = max(dot(internalBounce, iceAxis), 0.0);
       float caustBladeB = spow(caustIceRaw, 16.0) * 0.95;
       float caustCoreB  = spow(caustIceRaw, 42.0) * 1.25;
 
-      // Thin secondary internal prism line along sculpted ridges (strictly narrow!)
-      float ridgeLine = spow(1.0 - abs(sin(flutePhase * 0.5 + dot(N, V) * 2.4)), 24.0);
+      float ridgeLine = spow(1.0 - abs(sin(flutePhase * 0.5 + ndotv * 2.4)), 24.0);
       float ridgeMask = smoothstep(0.15, 0.78, 1.0 - ndotv);
 
       vec3 emberColor = vec3(1.00, 0.28, 0.09);
@@ -337,12 +292,11 @@ export const OPTICAL_CRYSTAL_SHADER = {
       vec3 internalCaustics =
         (emberColor * caustBladeA + amberCore * caustCoreA) * fluteModA * dispBoost +
         (iceBlue * caustBladeB + iceWhite * caustCoreB) * (0.65 + safeDisp * 1.2) +
-        mix(emberColor, iceBlue, smoothstep(-0.35, 0.45, N.x)) * ridgeLine * ridgeMask * 0.52;
+        mix(emberColor, iceBlue, smoothstep(-0.35, 0.45, N.x)) * ridgeLine * ridgeMask * 0.50;
 
-      // Attenuate internal glow gently on Gallery Bone so smoked crystal reads sculptural & chic
       internalCaustics *= mix(1.0 + uPulse * 0.45, 0.46 + uPulse * 0.25, uLightMix);
 
-      // 4. Negative-Fill Studio Softbox Reflections & Microfacet Specular
+      // Studio Softbox Reflections & Microfacet Specular
       vec3 R = reflect(-V, N);
       vec3 envReflect = sampleStudioSoftboxes(R, ptr, uLightMix);
 
@@ -351,7 +305,6 @@ export const OPTICAL_CRYSTAL_SHADER = {
       float specKey = ggxSpec(N, V, Lkey, 0.075) * 0.34;
       float specRim = ggxSpec(N, V, Lrim, 0.110) * 0.18;
 
-      // Chromatic grazing rim dispersion (thin ember on left edge, ice-cyan on right edge)
       float sideSplit = smoothstep(-0.55, 0.55, N.x + ptr.x * 0.25);
       vec3 rimSpectrum = mix(
         mix(emberColor, amberCore, 0.35),
@@ -359,14 +312,12 @@ export const OPTICAL_CRYSTAL_SHADER = {
         sideSplit
       );
 
-      // 5. Final Physical Glass Composite
       vec3 col = mix(transmitted, envReflect, clamp(fresnel * 0.94, 0.0, 0.94));
       col += internalCaustics * (1.0 - fresnel * 0.45);
-      col += rimSpectrum * razorRim * mix(1.35, 0.55, uLightMix) * (0.75 + safeDisp * 0.85);
+      col += rimSpectrum * razorRim * mix(1.38, 0.55, uLightMix) * (0.75 + safeDisp * 0.85);
       col += iceWhite * specKey * mix(1.0, 0.78, uLightMix);
       col += mix(emberColor, iceWhite, sideSplit) * specRim * 0.75;
 
-      // Gallery Bone dark edge definition (gives real smoked-flint silhouette contrast on #F2EFE9)
       float boneSilhouette = smoothstep(0.55, 0.94, 1.0 - ndotv) * (1.0 - razorRim);
       col = mix(col, col * 0.42, boneSilhouette * uLightMix * 0.65);
 
@@ -411,7 +362,6 @@ export const FLOOR_REFLECTION_SHADER = {
     varying vec3 vWorldPos;
     varying vec2 vUv;
 
-    // Screen-space derivative anti-aliased grid (zero horizon moire)
     float aaGrid(vec2 coord, float scale, float lineWidth) {
       vec2 p = coord * scale;
       vec2 g = abs(fract(p - 0.5) - 0.5) / max(fwidth(p), vec2(0.0005));
@@ -426,57 +376,57 @@ export const FLOOR_REFLECTION_SHADER = {
       vec2 rel = xz - uCrystalPos.xz;
       float distFromOrigin = length(rel);
 
-      // Smooth radial horizon fade so floor edges never show
-      float radialFade = exp(-distFromOrigin * distFromOrigin * 0.022);
-      float backFade = smoothstep(-16.0, -1.5, vWorldPos.z);
+      float radialFade = exp(-distFromOrigin * distFromOrigin * 0.032);
+      float backFade = smoothstep(-14.0, -1.2, vWorldPos.z);
       float mask = radialFade * backFade;
       if (mask < 0.004) discard;
 
-      // Dual-scale architectural CAD floor grid
-      float minorGrid = aaGrid(xz, 1.10, 1.05);
-      float majorGrid = aaGrid(xz, 0.275, 1.25);
+      // Crisp architectural floor CAD grid
+      float minorGrid = aaGrid(xz, 1.15, 1.15);
+      float majorGrid = aaGrid(xz, 0.2875, 1.35);
 
-      // Subtle crosshair ticks at major intersections
-      vec2 cell = abs(fract(xz * 0.275 - 0.5) - 0.5);
-      float crossTick = (1.0 - smoothstep(0.0, 0.028, cell.x)) * (1.0 - smoothstep(0.0, 0.028, cell.y));
+      vec2 cell = abs(fract(xz * 0.2875 - 0.5) - 0.5);
+      float crossTick = (1.0 - smoothstep(0.0, 0.032, cell.x)) * (1.0 - smoothstep(0.0, 0.032, cell.y));
 
-      // Grounded Crystal Caustic Reflection directly under apex
-      vec2 ptrShift = (uPointer - 0.5) * vec2(0.35, -0.22);
+      // Grounded Crystal Caustic Pool directly beneath apex
+      vec2 ptrShift = (uPointer - 0.5) * vec2(0.28, -0.18);
       vec2 cRel = rel - ptrShift;
 
-      // Tight white-hot optical contact point right under bottom crystal vertex
-      float apexDist2 = dot(cRel * vec2(1.15, 0.92), cRel * vec2(1.15, 0.92));
-      float contactCore = exp(-apexDist2 * 4.8);
+      float apexDist2 = dot(cRel * vec2(1.10, 0.88), cRel * vec2(1.10, 0.88));
+      float contactCore = exp(-apexDist2 * 3.6);
 
-      // Soft stretched reflection reflection lobe toward viewer (simulates glossy obsidian mirror)
-      vec2 stretchRel = cRel * vec2(0.85, 0.42);
-      float causticSpread = mix(0.95, 0.58, clamp(uDispersion * 1.4, 0.0, 1.0));
+      vec2 stretchRel = cRel * vec2(0.78, 0.45);
+      float causticSpread = mix(0.82, 0.48, clamp(uDispersion * 1.4, 0.0, 1.0));
       float causticField = exp(-dot(stretchRel, stretchRel) * causticSpread);
 
-      // Subtle animated refraction ripple inside floor caustic
-      float ripple = 0.82 + 0.18 * sin(length(cRel) * 5.2 - uTime * 1.4 + (uIOR - 1.45) * 4.0);
+      float ripple = 0.86 + 0.14 * sin(length(cRel) * 4.8 - uTime * 1.2 + (uIOR - 1.45) * 3.6);
 
-      // Chromatic split in the floor caustic (ember center-left, cool cobalt rim-right)
-      float dispOffset = 0.14 + uDispersion * 0.45;
-      float emberPool = exp(-dot((cRel + vec2(dispOffset, 0.0)) * vec2(0.9, 0.55), (cRel + vec2(dispOffset, 0.0)) * vec2(0.9, 0.55)) * 1.05);
-      float cobaltPool = exp(-dot((cRel - vec2(dispOffset * 1.2, -0.15)) * vec2(0.85, 0.55), (cRel - vec2(dispOffset * 1.2, -0.15)) * vec2(0.85, 0.55)) * 1.25);
+      float dispOffset = 0.16 + uDispersion * 0.42;
+      vec2 emberVec = (cRel + vec2(dispOffset, 0.0)) * vec2(0.85, 0.52);
+      vec2 cobaltVec = (cRel - vec2(dispOffset * 1.15, -0.12)) * vec2(0.82, 0.52);
+      float emberPool = exp(-dot(emberVec, emberVec) * 0.92);
+      float cobaltPool = exp(-dot(cobaltVec, cobaltVec) * 1.15);
 
-      vec3 gridCol = vec3(0.46, 0.49, 0.56);
-      vec3 emberCol = vec3(1.00, 0.29, 0.10);
-      vec3 amberCol = vec3(1.00, 0.78, 0.52);
-      vec3 cobaltCol = vec3(0.20, 0.44, 1.00);
+      vec3 gridCol   = vec3(0.56, 0.60, 0.68);
+      vec3 emberCol  = vec3(1.00, 0.30, 0.10);
+      vec3 amberCol  = vec3(1.00, 0.82, 0.56);
+      vec3 cobaltCol = vec3(0.22, 0.48, 1.00);
 
-      // Composite dark mirror reflection + illuminated grid lines near caustic
-      float gridLight = 0.08 + causticField * 0.45 + contactCore * 0.55;
-      vec3 col = gridCol * (minorGrid * 0.09 + majorGrid * 0.18 + crossTick * 0.26) * gridLight;
+      // Clearly legible darkroom floor reflection (previously washed out near zero)
+      float gridIllum = 0.34 + causticField * 0.66 + contactCore * 0.50;
+      vec3 col = gridCol * (minorGrid * 0.20 + majorGrid * 0.42 + crossTick * 0.48) * gridIllum;
 
-      col += emberCol * emberPool * (0.44 + uPulse * 0.25) * ripple;
-      col += cobaltCol * cobaltPool * (0.22 + uDispersion * 0.35);
-      col += amberCol * contactCore * (0.68 + uPulse * 0.30);
+      col += emberCol * emberPool * (0.64 + uPulse * 0.25) * ripple;
+      col += cobaltCol * cobaltPool * (0.28 + uDispersion * 0.36);
+      col += amberCol * contactCore * (0.88 + uPulse * 0.28);
 
-      // Clean alpha fade into Obsidian (#070708) and hide cleanly in Gallery Bone mode
       float darkPresence = 1.0 - smoothstep(0.0, 0.45, uLightMix);
-      float alpha = clamp((minorGrid * 0.16 + majorGrid * 0.28 + causticField * 0.72 + contactCore * 0.85) * mask * uOpacity * darkPresence, 0.0, 0.96);
+      float alpha = clamp(
+        (minorGrid * 0.34 + majorGrid * 0.56 + causticField * 0.82 + contactCore * 0.94)
+        * mask * uOpacity * darkPresence,
+        0.0,
+        0.96
+      );
 
       gl_FragColor = vec4(col, alpha);
     }

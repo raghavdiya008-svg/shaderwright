@@ -64,13 +64,13 @@ export const DEFAULT_SHADER_UNIFORMS = {
 
 /**
  * Generates the hero optical crystal geometry with exact barycentric attributes.
- * Desktop (128 x 97) yields exactly 24,576 real triangles; mobile (64 x 49) yields 6,144.
+ * 64 x 48 segments yields ~6,144 triangles for crisp facets and high frame rates.
  *
- * @param {number} [widthSegs=128]
- * @param {number} [heightSegs=97]
+ * @param {number} [widthSegs=64]
+ * @param {number} [heightSegs=48]
  * @returns {{ geometry: THREE.BufferGeometry, triangleCount: number }}
  */
-function buildOpticalCrystalGeometry(widthSegs = 128, heightSegs = 97) {
+function buildOpticalCrystalGeometry(widthSegs = 64, heightSegs = 48) {
   const indexed = new THREE.SphereGeometry(1.0, widthSegs, heightSegs);
   const pos = indexed.attributes.position;
   const v = new THREE.Vector3();
@@ -133,50 +133,47 @@ function buildOpticalCrystalGeometry(widthSegs = 128, heightSegs = 97) {
   geometry.setAttribute('aBarycentric', new THREE.BufferAttribute(bary, 3));
   geometry.computeBoundingSphere();
 
+  const triangleCount = geometry.index
+    ? Math.round(geometry.index.count / 3)
+    : Math.round(geometry.attributes.position.count / 3);
+
   return {
     geometry,
-    triangleCount: Math.round(vertCount / 3),
+    triangleCount,
   };
 }
 
 /**
- * Cleanly parses the browser's unmasked WebGL GPU renderer string into a concise
- * studio readout (e.g. "Apple M3", "RTX 4070", "Iris Xe") without noisy ANGLE prefixes.
+ * Detects software WebGL renderers and sanitizes masked/noisy GPU labels
+ * into concise studio telemetry readouts.
  *
  * @param {WebGLRenderingContext | WebGL2RenderingContext} gl
- * @returns {string}
+ * @returns {{ isSoftware: boolean, label: string }}
  */
-function detectGpuLabel(gl) {
+const detectRendererTier = (gl) => {
+  let raw = '';
   try {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (!ext) return 'WebGL 2.0';
-    const raw = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '').trim();
-    if (!raw) return 'WebGL 2.0';
+    if (ext) raw = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+  } catch (_) {}
 
-    // Strip ANGLE wrapper: "ANGLE (Apple, ANGLE Metal Renderer: Apple M3, Unspecified Version)"
-    let clean = raw;
-    const metalMatch = clean.match(/Apple\s+M\d+(?:\s+(?:Pro|Max|Ultra))?/i);
-    if (metalMatch) return metalMatch[0];
+  const isSoftware = /microsoft basic render|swiftshader|llvmpipe|software|warp|mesa offscreen/i.test(raw);
+  const isMasked = !raw || /^(brave|google inc\.?|webgl|angle|mozilla|webkit)$/i.test(raw.trim());
 
-    const rtxMatch = clean.match(/(?:RTX|GTX|Radeon\s+RX|Arc)\s+[A-Z0-9]+(?:\s+(?:Ti|Super|XT))?/i);
-    if (rtxMatch) return rtxMatch[0];
-
-    const intelMatch = clean.match(/Intel\(R\)\s+([A-Za-z0-9\s]+?)(?:,|Direct3D|\(|$)/i);
-    if (intelMatch) return `Intel ${intelMatch[1].trim()}`.slice(0, 22);
-
-    clean = clean
+  let label = 'WebGL2 · Hardware';
+  if (isSoftware) {
+    label = 'Software · Lite';
+  } else if (!isMasked) {
+    const cleaned = raw
       .replace(/^ANGLE\s*\([^,]+,\s*/i, '')
-      .replace(/Direct3D.*$/i, '')
+      .replace(/\s*\(0x[0-9a-f]+\).*/i, '')
+      .replace(/Direct3D11.*$/i, '')
       .replace(/OpenGL.*$/i, '')
-      .replace(/\s*\([^)]*\)/g, '')
-      .replace(/,\s*Unspecified.*$/i, '')
       .trim();
-
-    return clean.slice(0, 22) || 'WebGL 2.0';
-  } catch (_) {
-    return 'WebGL 2.0';
+    label = cleaned.length > 22 ? `${cleaned.slice(0, 21)}…` : (cleaned || 'WebGL2 · Hardware');
   }
-}
+  return { isSoftware, label };
+};
 
 /* ============================================================================
    2. RAZOR-SHARP 2K SWISS TYPOGRAPHY OVERLAY FOR STAGE 02 ARCHITECTURAL PLATES
@@ -450,8 +447,9 @@ export class CinemaWorld3D {
     this.orbitVelX = 0;
 
     // Telemetry & rolling FPS monitor
-    this.triangleCount = 24576;
-    this.gpuLabel = 'WebGL 2.0';
+    this.triangleCount = 6016;
+    this.gpuLabel = 'WebGL2 · Hardware';
+    this.isLiteMode = false;
     this.lastDrawCalls = 4;
     this.fpsSamples = [];
     this.currentFps = 60.0;
@@ -478,6 +476,7 @@ export class CinemaWorld3D {
     this.heatTrail = Array.from({ length: 8 }, () => new THREE.Vector2(0.5, 0.5));
     this.heatStrength = 0;
     this.pointerMovedRecently = 0;
+    this.lastPointerMoveTime = -1000;
 
     // Stage 02 Work Tunnel registries
     this.workCards = [];
@@ -537,16 +536,20 @@ export class CinemaWorld3D {
         powerPreference: 'high-performance',
       });
 
-      const dprCap = this.isMobile ? 1.5 : 1.75;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+      const { isSoftware: isLiteMode, label: gpuLabel } = detectRendererTier(
+        this.renderer.getContext()
+      );
+      this.isLiteMode = isLiteMode;
+      this.gpuLabel = gpuLabel;
+
+      const maxDpr = isLiteMode ? 1.0 : (window.innerWidth < 900 ? 1.25 : 1.5);
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
       this.renderer.setSize(this.vw, this.vh, false);
       this.renderer.setClearColor(0x070708, 1);
       this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
       this.renderer.toneMappingExposure = 1.04;
       this.renderer.outputColorSpace = THREE.SRGBColorSpace;
       this.renderer.getDrawingBufferSize(this._drawingBufSize);
-
-      this.gpuLabel = detectGpuLabel(this.renderer.getContext());
 
       this.scene = new THREE.Scene();
 
@@ -594,9 +597,8 @@ export class CinemaWorld3D {
    * refracting optical crystal.
    */
   _buildRefractionTarget() {
-    const rtScale = this.isMobile ? 0.5 : 0.85;
-    const rtW = Math.max(256, Math.round(this._drawingBufSize.x * rtScale));
-    const rtH = Math.max(256, Math.round(this._drawingBufSize.y * rtScale));
+    const rtW = Math.max(256, Math.floor(this._drawingBufSize.x * 0.5));
+    const rtH = Math.max(144, Math.floor(this._drawingBufSize.y * 0.5));
 
     this.refractionRT = new THREE.WebGLRenderTarget(rtW, rtH, {
       minFilter: THREE.LinearFilter,
@@ -645,10 +647,8 @@ export class CinemaWorld3D {
     this.crystalPivot = new THREE.Group();
     this.crystalStageGroup.add(this.crystalPivot);
 
-    // 24,576 real tris on desktop, 6,144 on mobile
-    const wSegs = this.isMobile ? 64 : 128;
-    const hSegs = this.isMobile ? 49 : 97;
-    const { geometry, triangleCount } = buildOpticalCrystalGeometry(wSegs, hSegs);
+    // 64 radial x 48 height segments (~6,144 tris) for crisp facets & 60fps performance
+    const { geometry, triangleCount } = buildOpticalCrystalGeometry(64, 48);
     this.crystalGeo = geometry;
     this.triangleCount = triangleCount;
 
@@ -657,6 +657,7 @@ export class CinemaWorld3D {
       uResolution: { value: this._drawingBufSize.clone() },
       uBackbuffer: { value: this.refractionRT ? this.refractionRT.texture : null },
       uHasBackbuffer: { value: this.refractionRT ? 1.0 : 0.0 },
+      uLiteMode: { value: this.isLiteMode ? 1.0 : 0.0 },
       uRenderMode: { value: this.renderModeValue },
       uIOR: { value: this.iorCurrent },
       uDispersion: { value: this.dispersionCurrent },
@@ -723,7 +724,7 @@ export class CinemaWorld3D {
 
     this.floorMesh = new THREE.Mesh(floorGeo, this.floorMat);
     this.floorMesh.rotation.x = -Math.PI / 2;
-    this.floorMesh.position.set(0, -1.80, -0.45);
+    this.floorMesh.position.set(0, -1.68, -0.45);
     this.floorMesh.renderOrder = 2;
     this.scene.add(this.floorMesh);
   }
@@ -896,6 +897,7 @@ export class CinemaWorld3D {
     });
 
     this.particles = new THREE.Points(geo, this.particlesMat);
+    this.particles.visible = !this.isLiteMode;
     this.scene.add(this.particles);
   }
 
@@ -921,7 +923,7 @@ export class CinemaWorld3D {
     this.heatQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
     this.heatQuad.frustumCulled = false;
     this.heatQuad.renderOrder = 80;
-    this.heatQuad.visible = !this.isMobile && !this.prefersReducedMotion;
+    this.heatQuad.visible = !this.isMobile && !this.prefersReducedMotion && !this.isLiteMode;
     this.scene.add(this.heatQuad);
   }
 
@@ -1138,7 +1140,8 @@ export class CinemaWorld3D {
         this.qualityDegraded = true;
         if (this.heatQuad) this.heatQuad.visible = false;
         if (this.particles) this.particles.visible = false;
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.2));
+        const maxDpr = this.isLiteMode ? 1.0 : 1.2;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
         this.renderer.getDrawingBufferSize(this._drawingBufSize);
         this._syncResolutionUniforms();
       }
@@ -1249,18 +1252,31 @@ export class CinemaWorld3D {
       (this.pointerUVSmooth.y - 0.5) * 2
     );
 
-    // Subtle pointer shimmer (desktop only)
-    if (this.heatQuad && this.heatQuad.visible && !this.qualityDegraded) {
-      this.heatTrail[0].lerp(this.pointerUV, 0.42);
-      for (let i = 1; i < this.heatTrail.length; i++) {
-        this.heatTrail[i].lerp(this.heatTrail[i - 1], 0.34);
+    // Subtle pointer shimmer (skipped when idle > 500ms or in Lite mode)
+    if (this.heatQuad) {
+      const isIdle =
+        this.isLiteMode ||
+        this.isMobile ||
+        this.prefersReducedMotion ||
+        this.qualityDegraded ||
+        performance.now() - this.lastPointerMoveTime > 500;
+      if (isIdle) {
+        this.heatQuad.visible = false;
+        this.heatStrength = 0;
+        if (this.heatUniforms) this.heatUniforms.uStrength.value = 0;
+      } else {
+        this.heatQuad.visible = true;
+        this.heatTrail[0].lerp(this.pointerUV, 0.42);
+        for (let i = 1; i < this.heatTrail.length; i++) {
+          this.heatTrail[i].lerp(this.heatTrail[i - 1], 0.34);
+        }
+        this.pointerMovedRecently = Math.max(0, this.pointerMovedRecently - dt * 1.6);
+        const targetHeat = this.isPointerBlocked ? 0.06 : clamp(this.pointerMovedRecently, 0, 1);
+        this.heatStrength = lerp(this.heatStrength, targetHeat, 1 - Math.exp(-7 * dt));
+        this.heatUniforms.uTime.value = this.elapsed;
+        this.heatUniforms.uStrength.value = this.heatStrength;
+        this.heatUniforms.uLightMix.value = this.lightMix;
       }
-      this.pointerMovedRecently = Math.max(0, this.pointerMovedRecently - dt * 1.6);
-      const targetHeat = this.isPointerBlocked ? 0.06 : clamp(this.pointerMovedRecently, 0, 1);
-      this.heatStrength = lerp(this.heatStrength, targetHeat, 1 - Math.exp(-7 * dt));
-      this.heatUniforms.uTime.value = this.elapsed;
-      this.heatUniforms.uStrength.value = this.heatStrength;
-      this.heatUniforms.uLightMix.value = this.lightMix;
     }
 
     // 1. Stage 00 Optical Calibration Boot
@@ -1328,6 +1344,7 @@ export class CinemaWorld3D {
     // Grounded perspective floor visible cleanly in Stage 01 Hero
     this.floorMesh.visible = heroPresence > 0.01;
     if (this.floorMesh.visible) {
+      this.floorMesh.position.y = this.isMobile ? -1.26 : -1.68;
       this.floorUniforms.uTime.value = this.elapsed;
       this.floorUniforms.uOpacity.value = heroPresence;
       this.floorUniforms.uIOR.value = this.iorCurrent;
@@ -1531,20 +1548,22 @@ export class CinemaWorld3D {
     this.backdropUniforms.uAccentB.value.copy(this._colorCurrentB);
     this.backdropUniforms.uPointer.value.copy(this.pointerUVSmooth);
 
-    if (this.particles && !this.qualityDegraded) {
-      this.particles.rotation.y = this.elapsed * 0.014 * motionMul + p * 0.35;
-      this.particles.position.y = ((this.elapsed * 0.08 * motionMul) % 2.5) - 1.25;
-      this.particlesMat.opacity = lerp(0.24, 0.0, lightMix);
+    if (this.particles) {
+      if (this.isLiteMode || this.qualityDegraded) {
+        this.particles.visible = false;
+      } else {
+        this.particles.visible = true;
+        this.particles.rotation.y = this.elapsed * 0.014 * motionMul + p * 0.35;
+        this.particles.position.y = ((this.elapsed * 0.08 * motionMul) % 2.5) - 1.25;
+        this.particlesMat.opacity = lerp(0.24, 0.0, lightMix);
+      }
     }
 
-    // 8. Dual-Pass FBO Refraction Render (Only runs FBO pass when Final crystal is visible!)
-    const needsRefractionPass = Boolean(
-      this.refractionRT &&
-      this.crystalStageGroup.visible &&
-      this.crystalUniforms.uRenderMode.value >= 2.5
-    );
+    // 8. Dual-Pass FBO Refraction Render (Skipped in Lite mode and non-Final modes)
+    const crystalVisible = this.crystalStageGroup.visible;
+    const renderMode = Math.round(this.crystalUniforms.uRenderMode.value);
 
-    if (needsRefractionPass) {
+    if (!this.isLiteMode && crystalVisible && renderMode === 3 && this.refractionRT) {
       const prevIntroVis = this.introMesh.visible;
       const prevHeatVis = this.heatQuad.visible;
 
@@ -1638,6 +1657,7 @@ export class CinemaWorld3D {
     this.pointerNDC.x = (e.clientX / Math.max(1, this.vw)) * 2 - 1;
     this.pointerNDC.y = -(e.clientY / Math.max(1, this.vh)) * 2 + 1;
     this.pointerMovedRecently = 1.0;
+    this.lastPointerMoveTime = performance.now();
 
     this.isPointerBlocked = this._isTargetInteractiveDOM(e.target);
 
@@ -1704,7 +1724,8 @@ export class CinemaWorld3D {
     this.isMobile = this.vw <= 860;
     if (!this.isAvailable) return;
 
-    const dprCap = this.isMobile || this.qualityDegraded ? 1.5 : 1.75;
+    const maxDpr = this.isLiteMode ? 1.0 : (window.innerWidth < 900 ? 1.25 : 1.5);
+    const dprCap = this.qualityDegraded && !this.isLiteMode ? Math.min(maxDpr, 1.2) : maxDpr;
     this.camera.aspect = this.vw / Math.max(1, this.vh);
     this.camera.updateProjectionMatrix();
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
@@ -1712,10 +1733,9 @@ export class CinemaWorld3D {
     this.renderer.getDrawingBufferSize(this._drawingBufSize);
 
     if (this.refractionRT) {
-      const rtScale = this.isMobile ? 0.5 : 0.85;
       this.refractionRT.setSize(
-        Math.max(256, Math.round(this._drawingBufSize.x * rtScale)),
-        Math.max(256, Math.round(this._drawingBufSize.y * rtScale))
+        Math.max(256, Math.floor(this._drawingBufSize.x * 0.5)),
+        Math.max(144, Math.floor(this._drawingBufSize.y * 0.5))
       );
     }
 
