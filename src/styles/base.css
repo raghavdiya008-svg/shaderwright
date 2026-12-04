@@ -1,0 +1,185 @@
+﻿:root {
+  /* Surface & Backdrop Tokens */
+  --bg: #07080b;
+  --surface: #0d0e12;
+  --surface-elevated: #14161d;
+  --surface-hud: rgba(10, 11, 15, 0.94);   /* over #ffffff WebGL worst-case -> #18191d */
+  --surface-scrim: rgba(7, 8, 11, 0.92);   /* over #ffffff WebGL worst-case -> #1b1c1e */
+  --btn-primary-bg: #f2f2f2;
+  --btn-primary-hover: #ffffff;
+
+  /*
+   * WCAG 2.2 AA Contrast-Verified Solid Color Tokens (no opacity on text)
+   * Computed ratios (vs --bg #07080b | vs --surface #0d0e12 | vs --surface-hud over #fff #18191d):
+   *   --text-primary   (#ededed): 17.11:1 | 16.48:1 | 14.91:1 (target >= 4.5:1)
+   *   --text-secondary (#b4bac6): 10.28:1 |  9.90:1 |  8.96:1 (target >= 4.5:1)
+   *   --text-tertiary  (#8e95a2):  6.65:1 |  6.40:1 |  5.79:1 (target >= 4.5:1)
+   *   --text-inverse   (#07080b): 17.11:1 vs #ededed | 17.89:1 vs #f2f2f2 (target >= 4.5:1)
+   *   --text-error     (#ff6476):  7.00:1 |  6.74:1 |  6.10:1 (target >= 4.5:1)
+   *   --text-success   (#64d2a0): 10.75:1 | 10.35:1 |  9.36:1 (target >= 4.5:1)
+   *   --border-subtle  (#636975):  3.63:1 |  3.50:1 |  3.16:1 (target >= 3.0:1)
+   *   --border-strong  (#9ca3b0):  7.90:1 |  7.61:1 |  6.88:1 (target >= 3.0:1)
+   *   --border-error   (#d44456):  4.54:1 |  4.37:1 |  3.96:1 (target >= 3.0:1)
+   *   --focus-ring     (#ededed): 17.11:1 | 16.48:1 | 14.91:1 (target >= 3.0:1)
+   */
+  --text-primary: #ededed;
+  --text-secondary: #b4bac6;
+  --text-tertiary: #8e95a2;
+  --text-inverse: #07080b;
+  --text-error: #ff6476;
+  --text-success: #64d2a0;
+
+  --border-subtle: #636975;
+  --border-strong: #9ca3b0;
+  --border-error: #d44456;
+  --divider-hairline: rgba(255, 255, 255, 0.10);
+  --focus-ring: #ededed;
+
+  --font-sans: 'Geist Variable', 'Geist', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-mono: 'JetBrains Mono', 'Geist Mono', ui-monospace, 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* Responsive Type Scale (rem-based to honor browser & OS font settings) */
+  --fs-label: 0.75rem;      /* 12px — mono uppercase micro labels, table headers, eyebrows */
+  --fs-meta: 0.8125rem;     /* 13px — metadata, tech stack, status badges, HUD controls */
+  --fs-body-sm: 0.875rem;   /* 14px — compact descriptions, secondary copy, nav items */
+  --fs-body: 1rem;          /* 16px — primary body text & >=16px mobile form inputs */
+  --fs-title-sm: clamp(1.125rem, 1.4vw, 1.375rem);  /* 18px–22px brand & drawer titles */
+  --fs-title-md: clamp(1.5rem, 2.5vw, 2.25rem);     /* 24px–36px section/archive titles */
+  --fs-title-lg: clamp(1.75rem, 3.2vw, 2.75rem);    /* 28px–44px case & doc hero titles */
+  --fs-display: clamp(4.75rem, 15vw, 10rem);        /* 76px–160px 404 hero numeral */
+
+  /* Unitless Line Heights (>= 1.4 body, >= 1.2 labels) */
+  --lh-label: 1.25;
+  --lh-tight: 1.2;
+  --lh-body: 1.5;
+  --lh-prose: 1.65;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  color-scheme: dark;
+  background: var(--bg);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+body {
+  background: radial-gradient(circle at 50% 50%, #111216 0%, #0b0c0f 50%, var(--bg) 100%);
+  color: var(--text-primary);
+  font-size: var(--fs-body);
+  line-height: var(--lh-body);
+  overflow-x: clip;
+  min-height: 100%;
+}
+
+html.is-modal-open,
+body.is-modal-open {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+:where(a:any-link, button, input, textarea, select, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.skip-link {
+  position: fixed;
+  top: -120px;
+  left: 16px;
+  z-index: 200;
+  min-block-size: 44px;
+  padding: 10px 16px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 3px;
+  border: 1px solid var(--btn-primary-bg);
+  background: var(--btn-primary-bg);
+  color: var(--text-inverse);
+  font-family: var(--font-mono);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-label);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: top 120ms ease;
+}
+
+.skip-link:focus-visible {
+  top: 16px;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-property: opacity, color, background-color, border-color !important;
+    transition-duration: 120ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+

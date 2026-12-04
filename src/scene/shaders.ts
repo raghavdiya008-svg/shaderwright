@@ -26,6 +26,7 @@ export const SCREEN_FRAG = /* glsl */ `
   uniform sampler2D uBgSceneTex;
   uniform vec2 uResolution;
   uniform float uAlpha;
+  uniform float uReveal;
   uniform float uDim;
   uniform float uHover;
   uniform float uActive;
@@ -105,17 +106,39 @@ export const SCREEN_FRAG = /* glsl */ `
     }
 
     // Subtle glass specular diagonal sweep & razor-thin 1px precision architectural hairline border
-    float sheen = smoothstep(0.08, 0.92, vUv.x * 0.65 + vUv.y * 0.35) * 0.04;
-    finalRgb += vec3(0.92, 0.94, 0.98) * sheen * (1.0 - uDim * 0.7);
+    float sheen = smoothstep(0.08, 0.92, vUv.x * 0.65 + vUv.y * 0.35) * 0.055;
+    float glassGrain = (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.015;
+    finalRgb += vec3(0.93, 0.93, 0.95) * sheen * (1.0 - uDim * 0.7) + glassGrain;
 
-    // Crisp aspect-true 1px rounded hairline border: #EDEDED @ 0.75 active, 0.15 resting; card body 0.82 -> 1.0
+    // Crisp aspect-true 1px rounded hairline border: #EDEDED @ 0.85 active, 0.24 resting; card body 0.86 -> 1.0
     float hairline = smoothstep(-0.0085, -0.0035, d) * (1.0 - smoothstep(-0.001, 0.0035, d));
     vec3 hairlineColor = vec3(0.9294, 0.9294, 0.9294);
-    float borderOpacity = mix(0.15, 0.75, focusMask) * (1.0 - uDim * 0.65);
+    float borderOpacity = mix(0.24, 0.85, focusMask) * (1.0 - uDim * 0.65);
     finalRgb = mix(finalRgb, hairlineColor, hairline * borderOpacity);
 
-    float cardAlpha = mix(0.72, 1.0, focusMask) * uAlpha * mask;
-    gl_FragColor = vec4(finalRgb, cardAlpha);
+    float revealAlpha = 1.0;
+    vec3 outRgb = finalRgb;
+    if (uReveal < 0.999) {
+      float scanCoord = mix(1.0 - vUv.y, vUv.y, isFlipped);
+      float sweepFront = uReveal * 1.16 - 0.05;
+      float rasterMask = smoothstep(scanCoord - 0.045, scanCoord + 0.015, sweepFront);
+      float scanBeam = exp(-abs(scanCoord - sweepFront) * 55.0)
+                     * smoothstep(0.0, 0.06, uReveal)
+                     * (1.0 - smoothstep(0.92, 1.0, uReveal));
+
+      float gridX = smoothstep(0.92, 1.0, abs(sin(vUv.x * 38.0)));
+      float gridY = smoothstep(0.92, 1.0, abs(sin(vUv.y * 24.0)));
+      float microGrid = max(gridX, gridY) * 0.045;
+      vec3 glassBody = vec3(0.045, 0.05, 0.06) + hairlineColor * (hairline * 0.45 + microGrid);
+      float glassAlpha = mix(0.22, mix(0.86, 1.0, focusMask), rasterMask);
+
+      outRgb = mix(glassBody, finalRgb, rasterMask) + hairlineColor * scanBeam * 0.55;
+      revealAlpha = glassAlpha;
+    }
+
+    float cardAlpha = (uReveal < 0.999 ? revealAlpha : mix(0.86, 1.0, focusMask)) * uAlpha * mask;
+    if (cardAlpha < 0.002) discard;
+    gl_FragColor = vec4(outRgb, cardAlpha);
   }
 `;
 
@@ -177,14 +200,168 @@ export const POST_FRAG = /* glsl */ `
       1.0
     );
 
-    // 3. Subtle optical darkroom grain scaled to foreground alpha so transparent CSS vignette stays pristine
+    // 3. Triangular-PDF optical darkroom grain & anti-banding dither scaled cleanly
     float vig = 1.0 - smoothstep(0.35, 0.95, r2) * 0.14;
     col *= mix(1.0, vig, baseSample.a);
 
-    float grain = (hash12(gl_FragCoord.xy + fract(uTime * 19.37) * 512.0) - 0.5) * 0.016;
-    col += grain * baseSample.a;
+    float n1 = hash12(gl_FragCoord.xy + fract(uTime * 19.37) * 512.0);
+    float n2 = hash12(gl_FragCoord.xy + vec2(17.3, 41.9) + fract(uTime * 13.71) * 512.0);
+    float grain = (n1 + n2 - 1.0) * 0.015;
+    col += grain * max(baseSample.a, 0.25);
 
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), outAlpha);
+  }
+`;
+
+export interface OpticalFieldUniforms {
+  u_resolution: { value: THREE.Vector2 };
+  u_mouse: { value: THREE.Vector2 };
+  u_time: { value: number };
+  u_is_dragging: { value: number };
+  u_drag_weight: { value: number };
+  u_carousel_velocity: { value: number };
+  u_carousel_phase: { value: number };
+  u_hero_factor: { value: number };
+  u_cursor_active: { value: number };
+  u_dpr: { value: number };
+}
+
+export const OPTICAL_FIELD_VERT = /* glsl */ `
+  varying vec2 vFieldPos;
+  void main() {
+    vFieldPos = position.xy;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+export const OPTICAL_FIELD_FRAG = /* glsl */ `
+  precision highp float;
+
+  uniform vec2 u_resolution;
+  uniform vec2 u_mouse;
+  uniform float u_time;
+  uniform float u_is_dragging;
+  uniform float u_drag_weight;
+  uniform float u_carousel_velocity;
+  uniform float u_carousel_phase;
+  uniform float u_hero_factor;
+  uniform float u_cursor_active;
+  uniform float u_dpr;
+
+  varying vec2 vFieldPos;
+
+  const float PI = 3.14159265359;
+  const float TWO_PI = 6.28318530718;
+
+  void main() {
+    vec2 res = max(u_resolution, vec2(1.0));
+    vec2 screenUv = gl_FragCoord.xy / res;
+    float dpr = max(u_dpr, 1.0);
+    float aspect = res.x / res.y;
+
+    // Smoothly mute all cursor optical interactions during carousel drag/scroll
+    float activeTracer = clamp(u_cursor_active * (1.0 - u_drag_weight) * (1.0 - u_is_dragging * 0.5), 0.0, 1.0);
+
+    // 1. Sub-surface Refraction Lens (~80px tight radius, 1-2px analytical glass displacement)
+    float lensRadiusPx = 80.0 * dpr;
+    vec2 mousePx = (u_mouse * 0.5 + 0.5) * res;
+    vec2 fragFromMousePx = gl_FragCoord.xy - mousePx;
+    float distPx = length(fragFromMousePx);
+    float normLens = clamp(distPx / max(lensRadiusPx, 1.0), 0.0, 1.0);
+    float lensEnvelope = smoothstep(1.0, 0.0, normLens) * activeTracer;
+
+    vec2 lensNormal = distPx > 0.001 ? fragFromMousePx / distPx : vec2(0.0);
+    float lensSlope = 4.0 * normLens * (1.0 - normLens);
+    vec2 displacePx = -lensNormal * lensSlope * 1.85 * dpr * lensEnvelope;
+
+    vec2 fwBase = max(fwidth(vFieldPos), vec2(0.004));
+    float pxToWorld = length(fwBase) * 0.70710678;
+    vec2 p = vFieldPos + displacePx * pxToWorld;
+
+    // 2. Metrology Polar Coordinate Grid (analytical, derivative anti-aliased)
+    float r = length(p);
+    float theta = atan(p.y, p.x);
+    float fwR = max(fwidth(r), 0.004);
+
+    // Concentric optical calibration rings
+    float c0 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 10.6));
+    float c1 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 15.2));
+    float c2 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 20.6));
+    float c3 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 26.8));
+    float c4 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 33.8));
+    float c5 = 1.0 - smoothstep(0.0, fwR * 1.35, abs(r - 41.5));
+    float circles = max(max(c0, c1), max(max(c2, c3), max(c4, c5)));
+
+    // 24 radial degree azimuth spokes (15-degree intervals, world-space thickness normalized)
+    float spokeSector = TWO_PI / 24.0;
+    float spokeThetaDist = abs(mod(theta + spokeSector * 0.5, spokeSector) - spokeSector * 0.5) * r;
+    float spokeFw = max(fwidth(spokeThetaDist), fwR);
+    float spokeSpan = smoothstep(8.2, 10.6, r) * (1.0 - smoothstep(38.0, 44.0, r));
+    float radialSpokes = (1.0 - smoothstep(0.0, spokeFw * 1.3, spokeThetaDist)) * spokeSpan;
+
+    // Vernier micro-ticks: 72 x 5-degree ticks on outer ring (r = 26.8) + 180 x 2-degree ticks (r = 20.6)
+    float tick5Sector = TWO_PI / 72.0;
+    float tick5Dist = abs(mod(theta + tick5Sector * 0.5, tick5Sector) - tick5Sector * 0.5) * r;
+    float tick5Band = smoothstep(0.46, 0.34, abs(r - 26.8));
+    float ticks5 = (1.0 - smoothstep(0.0, max(fwidth(tick5Dist), fwR) * 1.25, tick5Dist)) * tick5Band;
+
+    float tick2Sector = TWO_PI / 180.0;
+    float tick2Dist = abs(mod(theta + tick2Sector * 0.5, tick2Sector) - tick2Sector * 0.5) * r;
+    float tick2Band = smoothstep(0.28, 0.18, abs(r - 20.6));
+    float ticks2 = (1.0 - smoothstep(0.0, max(fwidth(tick2Dist), fwR) * 1.2, tick2Dist)) * tick2Band;
+
+    // Principal orthogonal registration axes
+    float axisDist = min(abs(p.x), abs(p.y));
+    float axisFw = max(fwidth(axisDist), fwR);
+    float axisHairline = (1.0 - smoothstep(0.0, axisFw * 1.25, axisDist))
+                       * smoothstep(8.6, 10.8, r) * (1.0 - smoothstep(36.0, 42.0, r));
+
+    float gridIntensity = max(max(circles, radialSpokes * 0.78), max(max(ticks5, ticks2 * 0.8), axisHairline * 0.85));
+
+    // 3. Interference / Optical Phase Waves (barely perceptible at rest, coupled to ring momentum)
+    float k1 = 1.05;
+    float k2 = 6.0;
+    float w = 0.62;
+    float velCoupling = clamp(abs(u_carousel_velocity) * 0.08, 0.0, 0.45);
+    float phaseWave = cos(k1 * r - w * u_time + u_carousel_phase * 0.85)
+                    * cos(k2 * theta + u_carousel_phase * 0.5);
+    float interference = smoothstep(0.25, 0.98, 0.5 + 0.5 * phaseWave)
+                       * smoothstep(9.0, 14.5, r)
+                       * (1.0 - smoothstep(34.0, 46.0, r));
+
+    // 4. Polar Vernier Tracing (Angle Resolver: theta = atan(u_mouse.y, u_mouse.x * aspect))
+    float mouseAngle = atan(u_mouse.y, u_mouse.x * aspect);
+    float dTheta = abs(mod(theta - mouseAngle + PI, TWO_PI) - PI);
+    float dArc = dTheta * r;
+
+    float traceSpoke = (1.0 - smoothstep(0.0, max(fwidth(dArc), fwR) * 1.5, dArc)) * spokeSpan;
+    float traceTickBand = smoothstep(0.75, 0.25, abs(r - 26.8))
+                        + smoothstep(0.48, 0.16, abs(r - 20.6)) * 0.8
+                        + smoothstep(0.42, 0.16, abs(r - 15.2)) * 0.65;
+    float traceTick = (1.0 - smoothstep(0.0, max(fwidth(dArc), fwR) * 2.2, dArc)) * traceTickBand;
+    float vernierLift = (traceSpoke * 0.038 + traceTick * 0.052) * activeTracer;
+
+    // Subtle analytical glass lens rim hairline (~80px perimeter bevel, zero glow)
+    float lensEdge = (1.0 - smoothstep(0.0, 1.35 * dpr, abs(distPx - lensRadiusPx))) * activeTracer * 0.016;
+
+    // 5. UI Occlusion / Text Masking (fade lines & refractions cleanly to 0 behind HUD text)
+    float rawR = length(vFieldPos);
+    float maskTop = 1.0 - smoothstep(0.84, 0.93, screenUv.y);
+    float maskBottom = smoothstep(0.07, 0.18, screenUv.y);
+    float hasSideRails = step(1180.0, res.x / dpr);
+    float sideYBand = 1.0 - smoothstep(0.11, 0.22, abs(screenUv.y - 0.5));
+    float leftRailMask = (1.0 - smoothstep(0.16, 0.24, screenUv.x)) * sideYBand * hasSideRails;
+    float rightRailMask = smoothstep(0.76, 0.84, screenUv.x) * sideYBand * hasSideRails;
+    float centerGuard = mix(1.0, smoothstep(5.4, 9.2, rawR), u_hero_factor);
+    float outerFade = 1.0 - smoothstep(42.0, 72.0, rawR);
+    float uiMask = maskTop * maskBottom * (1.0 - clamp(leftRailMask + rightRailMask, 0.0, 1.0)) * centerGuard * outerFade;
+
+    float modeWeight = mix(0.28, 1.0, u_hero_factor);
+    float baseAlpha = gridIntensity * 0.038 + interference * (0.018 + velCoupling * 0.012);
+    float totalAlpha = clamp((baseAlpha + vernierLift + lensEdge) * uiMask * modeWeight, 0.0, 0.12);
+
+    if (totalAlpha < 0.001) discard;
+    gl_FragColor = vec4(vec3(1.0), totalAlpha);
   }
 `;
 
@@ -202,8 +379,9 @@ export function createObsidianFloorMaterial(
 ): THREE.MeshStandardMaterial {
   const mat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(0x07080b),
-    metalness: 0.85,
-    roughness: 0.15,
+    metalness: 0.35,
+    roughness: 0.58,
+    envMapIntensity: 0.35,
     transparent: true,
   });
 
@@ -295,6 +473,8 @@ export function createObsidianFloorMaterial(
          float outerHazeZone = smoothstep(6.2, 9.8, dist) * (1.0 - smoothstep(12.6, 19.5, dist));
          float rippleWave = sin(dist * 1.55 - uTime * (1.15 + uSpinEnergy * 0.15));
          float ripple = smoothstep(0.45, 1.0, rippleWave) * outerHazeZone;
+         float brushedGrain = (floorNoise(vFloorWorld.xz * 3.2) - 0.5) * 0.055
+                            + sin(atan(vFloorWorld.z, vFloorWorld.x) * 160.0 + dist * 4.5) * 0.012;
 
          float outerFade = 1.0 - smoothstep(16.0, 44.0, dist);
          float sanctVisibility = smoothstep(0.08, 0.55, uReveal);
@@ -304,11 +484,12 @@ export function createObsidianFloorMaterial(
          vec3 neutralSilver = vec3(0.42, 0.44, 0.48);
          vec3 sheenCol = vec3(0.56, 0.58, 0.62);
 
-         vec3 heroDepthGlow = mineralHaloCol * innerHalo * 0.62 * uHeroGlow
-                            + slateWispCol * (wisp * outerHazeZone * 0.72 + ripple * 0.38) * uHeroGlow;
+         vec3 heroDepthGlow = mineralHaloCol * innerHalo * 0.52 * uHeroGlow
+                            + slateWispCol * (wisp * outerHazeZone * 0.72 + ripple * 0.38) * uHeroGlow
+                            + neutralSilver * max(0.0, brushedGrain) * outerHazeZone * 0.55 * uHeroGlow;
 
-         vec3 sanctEm = neutralSilver * ringGlowBand * 0.32 * sanctVisibility
-                      + sheenCol * ptrLens * 0.09 * sanctVisibility;
+         vec3 sanctEm = neutralSilver * (ringGlowBand * 0.34 + max(0.0, brushedGrain) * 0.22) * sanctVisibility
+                      + sheenCol * ptrLens * 0.11 * sanctVisibility;
 
          totalEmissiveRadiance += (heroDepthGlow + sanctEm) * outerFade;
         `

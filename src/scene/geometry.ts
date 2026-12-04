@@ -60,22 +60,46 @@ export function createCylindricalScreenGeometry(
  * inner accretion ring so the central aperture acts as an illuminated architectural lens.
  */
 export function createApertureGlowTexture(): THREE.CanvasTexture {
+  const size = 1024;
   const c = document.createElement('canvas');
-  c.width = 512;
-  c.height = 512;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d');
   if (ctx) {
-    ctx.clearRect(0, 0, 512, 512);
-    const grad = ctx.createRadialGradient(256, 256, 128, 256, 256, 256);
-    grad.addColorStop(0.0, 'rgba(28, 30, 36, 0.0)');
-    grad.addColorStop(0.45, 'rgba(42, 45, 54, 0.24)');
-    grad.addColorStop(0.72, 'rgba(176, 182, 194, 0.62)');
-    grad.addColorStop(0.84, 'rgba(42, 45, 54, 0.40)');
-    grad.addColorStop(1.0, 'rgba(28, 30, 36, 0.0)');
+    ctx.clearRect(0, 0, size, size);
+    const half = size * 0.5;
+    const grad = ctx.createRadialGradient(half, half, size * 0.22, half, half, half);
+    grad.addColorStop(0.0, 'rgba(18, 20, 26, 0.0)');
+    grad.addColorStop(0.42, 'rgba(34, 37, 45, 0.16)');
+    grad.addColorStop(0.68, 'rgba(168, 174, 186, 0.34)');
+    grad.addColorStop(0.84, 'rgba(38, 41, 49, 0.22)');
+    grad.addColorStop(1.0, 'rgba(14, 16, 22, 0.0)');
     ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, 512, 512);
+    ctx.fillRect(0, 0, size, size);
+
+    // Triangular dithering eliminates 8-bit concentric banding on dark obsidian displays
+    const img = ctx.getImageData(0, 0, size, size);
+    const d = img.data;
+    let seed = 1337;
+    const nextRand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] > 0) {
+        const tri = nextRand() + nextRand() - 1.0;
+        const delta = tri * 2.2;
+        d[i] = Math.max(0, Math.min(255, d[i] + delta));
+        d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + delta));
+        d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + delta));
+        d[i + 3] = Math.max(0, Math.min(255, d[i + 3] + tri * 1.6));
+      }
+    }
+    ctx.putImageData(img, 0, 0);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   return tex;
 }

@@ -102,32 +102,37 @@ export function NotFoundPage({ onReinitialize }: NotFoundPageProps) {
   };
 
   return (
-    <main className="not-found-page" aria-label="404 Coordinates Unresolved">
-      <canvas ref={canvasRef} className="not-found-canvas" aria-hidden="true" />
+    <div className="not-found-page">
+      <main id="main-content" tabIndex={-1} className="not-found-main" aria-label="404 Coordinates Unresolved">
+        <canvas ref={canvasRef} className="not-found-canvas" aria-hidden="true" />
 
-      <div className="not-found-telemetry">ERR_CODE: 0x404 // NULL_VECTOR_INTERSECT</div>
+        <div className="not-found-telemetry">ERR_CODE: 0x404 // NULL_VECTOR_INTERSECT</div>
 
-      <section className="not-found-center">
-        <div className="not-found-code" data-text="404" aria-hidden="true">
-          404
-        </div>
-        <h1 className="not-found-subhead">COORDINATES UNRESOLVED</h1>
-        <p className="not-found-desc">
-          The requested raycast failed to intersect with an active cluster or memory address. The
-          requested entity may have been garbage collected or decommissioned.
-        </p>
+        <section className="not-found-center">
+          <div className="not-found-code" data-text="404" aria-hidden="true">
+            404
+          </div>
+          <h1 className="not-found-subhead">COORDINATES UNRESOLVED</h1>
+          <p className="not-found-desc">
+            The requested raycast failed to intersect with an active cluster or memory address. The
+            requested entity may have been garbage collected or decommissioned.
+          </p>
 
-        <button
-          ref={btnRef}
-          type="button"
-          className="arch-btn arch-btn--primary not-found-cta"
-          onMouseMove={handleMagneticMove}
-          onMouseLeave={handleMagneticLeave}
-          onClick={onReinitialize}
-        >
-          [ RE-INITIALIZE ORBIT → ]
-        </button>
-      </section>
-    </main>
+          <button
+            ref={btnRef}
+            type="button"
+            className="arch-btn arch-btn--light not-found-cta"
+            onMouseMove={handleMagneticMove}
+            onMouseLeave={handleMagneticLeave}
+            onClick={onReinitialize}
+          >
+            Re-initialize Orbit →
+          </button>
+        </section>
+      </main>
+      <footer className="not-found-footer">
+        <span>© {new Date().getFullYear()} Shaderwright</span>
+      </footer>
+    </div>
   );
 }

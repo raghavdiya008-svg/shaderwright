@@ -26,19 +26,24 @@ function drawGlassNav(
   isLightPaper: boolean
 ) {
   const ink = isLightPaper ? '#14171f' : '#ffffff';
-  const inkSoft = isLightPaper ? 'rgba(20,23,31,0.72)' : 'rgba(255,255,255,0.78)';
+  const inkSoft = isLightPaper ? '#2f3542' : '#e2e8f2';
 
   ctx.save();
+  if (!isLightPaper) {
+    ctx.shadowColor = 'rgba(7, 10, 18, 0.85)';
+    ctx.shadowBlur = 10;
+  }
   ctx.fillStyle = ink;
   ctx.font = '600 18px "Geist Variable", sans-serif';
   ctx.fillText(brand.toLowerCase().split(' ')[0], 42, 48);
 
+  ctx.shadowBlur = 0;
   const pillW = Math.min(410, links.length * 64 + 34);
   const pillX = (w - pillW) * 0.5;
   roundRectPath(ctx, pillX, 26, pillW, 30, 15);
-  ctx.fillStyle = isLightPaper ? 'rgba(20,23,31,0.06)' : 'rgba(255,255,255,0.12)';
+  ctx.fillStyle = isLightPaper ? 'rgba(20,23,31,0.08)' : 'rgba(7,10,18,0.74)';
   ctx.fill();
-  ctx.strokeStyle = isLightPaper ? 'rgba(20,23,31,0.14)' : 'rgba(255,255,255,0.24)';
+  ctx.strokeStyle = isLightPaper ? 'rgba(20,23,31,0.28)' : 'rgba(255,255,255,0.34)';
   ctx.lineWidth = 1;
   ctx.stroke();
 
@@ -51,7 +56,7 @@ function drawGlassNav(
   });
 
   roundRectPath(ctx, w - 98, 26, 56, 30, 15);
-  ctx.fillStyle = isLightPaper ? 'rgba(20,23,31,0.08)' : 'rgba(255,255,255,0.14)';
+  ctx.fillStyle = isLightPaper ? 'rgba(20,23,31,0.10)' : 'rgba(7,10,18,0.74)';
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = ink;
@@ -167,7 +172,10 @@ function drawMossBranch(ctx: CanvasRenderingContext2D, w: number, h: number, ite
 
   // Bottom-right caption & acid-lime pill CTA
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  roundRectPath(ctx, w * 0.72 - 12, h - 178, 198, 50, 10);
+  ctx.fillStyle = 'rgba(8, 22, 46, 0.80)';
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
   ctx.font = '400 13px "Geist Variable", sans-serif';
   ctx.fillText('Structured insight without', w * 0.72, h - 158);
   ctx.fillText('losing the story behind it.', w * 0.72, h - 140);
@@ -428,18 +436,18 @@ function drawIsoArchitecture(ctx: CanvasRenderingContext2D, w: number, h: number
     roundRectPath(ctx, x, y, cw, ch, 8);
     ctx.fillStyle = bgCol;
     ctx.fill();
-    ctx.strokeStyle = 'rgba(20,24,34,0.14)';
+    ctx.strokeStyle = 'rgba(20,24,34,0.20)';
     ctx.stroke();
     ctx.fillStyle = txtCol;
     ctx.font = '600 13px "Geist Variable", sans-serif';
     ctx.fillText(title, x + 16, y + 28);
-    ctx.fillStyle = txtCol === '#ffffff' ? 'rgba(255,255,255,0.72)' : 'rgba(20,24,34,0.62)';
+    ctx.fillStyle = txtCol === '#ffffff' ? '#f4ebe7' : '#3d4352';
     ctx.font = '400 11px "Geist Variable", sans-serif';
     ctx.fillText('Structural Tolerance · 0.4mm', x + 16, y + 48);
   };
 
   drawCalloutCard(52, 138, 224, 72, '#14223b', `${item.heroHeading} ${item.heroItalic}`, '#ffffff');
-  drawCalloutCard(w - 266, 194, 214, 70, '#c8502e', item.scope, '#ffffff');
+  drawCalloutCard(w - 266, 194, 214, 70, '#a83b1d', item.scope, '#ffffff');
   drawCalloutCard(w - 280, 424, 228, 72, '#ffffff', `${item.eyebrow} · ${item.year}`, '#14171f');
 
   ctx.strokeStyle = 'rgba(20,24,34,0.34)';
@@ -499,7 +507,7 @@ function drawSilkRibbon(ctx: CanvasRenderingContext2D, w: number, h: number, ite
   ctx.restore();
 
   ctx.save();
-  ctx.fillStyle = 'rgba(255,255,255,0.78)';
+  ctx.fillStyle = '#dce1eb';
   ctx.font = 'italic 400 44px "Instrument Serif", Georgia, serif';
   ctx.fillText(item.heroItalic, 46, h - 52);
   ctx.textAlign = 'right';
@@ -637,7 +645,7 @@ function drawHardwareMacro(ctx: CanvasRenderingContext2D, w: number, h: number, 
   ctx.font = 'italic 400 62px "Instrument Serif", Georgia, serif';
   ctx.fillText(item.heroItalic, 46, h * 0.55);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.72)';
+  ctx.fillStyle = '#dce1eb';
   ctx.font = '400 14px "Geist Variable", sans-serif';
   ctx.fillText(item.scope, 46, h * 0.64);
   ctx.restore();
@@ -646,17 +654,17 @@ function drawHardwareMacro(ctx: CanvasRenderingContext2D, w: number, h: number, 
 }
 
 function drawCloudSunburst(ctx: CanvasRenderingContext2D, w: number, h: number, item: CaseItem) {
-  const sky = ctx.createRadialGradient(w * 0.52, h * 0.42, 12, w * 0.52, h * 0.44, w * 0.68);
+  const sky = ctx.createRadialGradient(w * 0.52, h * 0.38, 12, w * 0.52, h * 0.38, w * 0.62);
   sky.addColorStop(0, '#ffffff');
-  sky.addColorStop(0.24, '#a2ccff');
-  sky.addColorStop(0.65, '#2b5ed8');
-  sky.addColorStop(1, '#10246b');
+  sky.addColorStop(0.14, '#8dbcf8');
+  sky.addColorStop(0.46, '#1c4bb8');
+  sky.addColorStop(1, '#0c1d58');
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, w, h);
 
   ctx.save();
   const cx = w * 0.52;
-  const cy = h * 0.42;
+  const cy = h * 0.38;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     ctx.beginPath();
@@ -669,8 +677,17 @@ function drawCloudSunburst(ctx: CanvasRenderingContext2D, w: number, h: number, 
   }
   ctx.restore();
 
+  const lowerScrim = ctx.createLinearGradient(0, h * 0.52, 0, h);
+  lowerScrim.addColorStop(0, 'rgba(10, 26, 78, 0)');
+  lowerScrim.addColorStop(0.5, 'rgba(10, 26, 78, 0.55)');
+  lowerScrim.addColorStop(1, 'rgba(7, 18, 56, 0.84)');
+  ctx.fillStyle = lowerScrim;
+  ctx.fillRect(0, h * 0.52, w, h * 0.48);
+
   ctx.save();
   ctx.textAlign = 'center';
+  ctx.shadowColor = 'rgba(7, 18, 56, 0.85)';
+  ctx.shadowBlur = 14;
   ctx.fillStyle = '#ffffff';
   ctx.font = '500 72px "Geist Variable", sans-serif';
   ctx.fillText(item.heroHeading, w * 0.5, h * 0.72);
@@ -723,7 +740,7 @@ function drawBankingSlab(ctx: CanvasRenderingContext2D, w: number, h: number, it
   ctx.font = 'italic 400 58px "Instrument Serif", Georgia, serif';
   ctx.fillText(item.heroItalic, 46, 234);
 
-  ctx.fillStyle = 'rgba(255,255,255,0.74)';
+  ctx.fillStyle = '#dce1eb';
   ctx.font = '400 13px "Geist Variable", sans-serif';
   ctx.fillText(item.eyebrow, 46, h - 54);
   ctx.restore();
@@ -864,7 +881,7 @@ function drawGalleryWarm(ctx: CanvasRenderingContext2D, w: number, h: number, it
   ctx.fillStyle = item.accent2;
   ctx.font = 'italic 400 64px "Instrument Serif", Georgia, serif';
   ctx.fillText(item.heroItalic, 46, h - 94);
-  ctx.fillStyle = 'rgba(255,255,255,0.74)';
+  ctx.fillStyle = '#dce1eb';
   ctx.font = '400 13px "Geist Variable", sans-serif';
   ctx.fillText(item.eyebrow, 46, h - 52);
   ctx.restore();
@@ -900,7 +917,7 @@ function drawStudioManifesto(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.strokeRect(24, 24, w - 48, h - 48);
 
   // Top monospace metadata row
-  ctx.fillStyle = '#8a8f98';
+  ctx.fillStyle = '#b4bac6';
   ctx.font = '600 15px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText('[ 00 / MANIFESTO ]', 58, 78);
 
@@ -936,7 +953,7 @@ function drawStudioManifesto(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.font = '500 12.5px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText('SHADER → PRODUCTION', 78, h - 89);
 
-  ctx.fillStyle = '#8a8f98';
+  ctx.fillStyle = '#b4bac6';
   ctx.textAlign = 'right';
   ctx.font = '500 13px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText('60 FPS DETERMINISTIC', w - 58, h - 89);
@@ -992,14 +1009,14 @@ function drawStudioEngine(ctx: CanvasRenderingContext2D, w: number, h: number, i
     '}',
     '// 60 FPS LOCKED · WEBGPU STAGED',
   ];
-  ctx.fillStyle = 'rgba(138, 143, 152, 0.45)';
+  ctx.fillStyle = '#8e95a2';
   ctx.font = '400 13px "JetBrains Mono", ui-monospace, monospace';
   glslLines.forEach((line, idx) => {
     ctx.fillText(line, 56, 126 + idx * 24);
   });
 
   // Core metadata & bold title
-  ctx.fillStyle = '#8a8f98';
+  ctx.fillStyle = '#b4bac6';
   ctx.font = '500 14px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText('[ 01 / CORE ]', 56, 74);
 
@@ -1010,7 +1027,7 @@ function drawStudioEngine(ctx: CanvasRenderingContext2D, w: number, h: number, i
   ctx.font = 'italic 400 68px "Instrument Serif", Georgia, serif';
   ctx.fillText('Engine', 54, h - 90);
 
-  ctx.fillStyle = '#8a8f98';
+  ctx.fillStyle = '#b4bac6';
   ctx.font = '500 13.5px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText(item.line, 54, h - 50);
   ctx.restore();
@@ -1074,7 +1091,7 @@ function drawStudioPersonnel(ctx: CanvasRenderingContext2D, w: number, h: number
     ctx.fillRect(gx, gy, 1.5, 1.5);
   }
 
-  ctx.fillStyle = '#8a8f98';
+  ctx.fillStyle = '#b4bac6';
   ctx.font = '500 14px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText('[ 02 / STUDIO ]', 56, 74);
 
@@ -1085,24 +1102,34 @@ function drawStudioPersonnel(ctx: CanvasRenderingContext2D, w: number, h: number
   ctx.font = 'italic 400 66px "Instrument Serif", Georgia, serif';
   ctx.fillText('& Personnel', 54, h - 90);
 
-  ctx.fillStyle = '#8a8f98';
+  ctx.fillStyle = '#b4bac6';
   ctx.font = '400 14px "JetBrains Mono", ui-monospace, monospace';
   ctx.fillText(item.line, 54, h - 50);
   ctx.restore();
 }
 
+export interface RenderPlateOptions {
+  width?: number;
+  height?: number;
+}
+
 /**
- * Generates sharp 1024x640 (16:10) bespoke case plates for all 36 curved screens,
- * hover preview thumbnails, and full-bleed project lightbox modals.
+ * Generates sharp bespoke case plates (default 1024x640, or 512x320 in `lite` tier)
+ * for curved screens, hover preview thumbnails, and full-bleed fallback plates.
  */
-export function renderCasePlate(item: CaseItem): HTMLCanvasElement {
+export function renderCasePlate(item: CaseItem, options?: RenderPlateOptions): HTMLCanvasElement {
+  const targetW = options?.width ?? 1024;
+  const targetH = options?.height ?? 640;
   const w = 1024;
   const h = 640;
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  canvas.width = targetW;
+  canvas.height = targetH;
   const ctx = canvas.getContext('2d');
   if (!ctx) return canvas;
+  if (targetW !== w || targetH !== h) {
+    ctx.scale(targetW / w, targetH / h);
+  }
 
   switch (item.style) {
     case 'studio-manifesto':
@@ -1164,4 +1191,15 @@ export function renderCasePlate(item: CaseItem): HTMLCanvasElement {
   ctx.fillRect(0, 0, w, h);
 
   return canvas;
+}
+
+/** Encodes a lightweight WebP (fallback JPEG) thumbnail data URL on demand for DOM previews. */
+export function renderCasePlateDataUrl(
+  item: CaseItem,
+  options: RenderPlateOptions = { width: 512, height: 320 }
+): string {
+  const canvas = renderCasePlate(item, options);
+  const webp = canvas.toDataURL('image/webp', 0.84);
+  if (webp.startsWith('data:image/webp')) return webp;
+  return canvas.toDataURL('image/jpeg', 0.85);
 }

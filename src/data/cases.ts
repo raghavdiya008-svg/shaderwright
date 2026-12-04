@@ -24,6 +24,44 @@ export type PlateStyle =
   | 'dusk-voyage'
   | 'gallery-warm';
 
+export interface VideoMediaSource {
+  src: string;
+  mime: 'video/mp4' | 'video/webm';
+}
+
+export interface CaseVideoMedia {
+  type: 'video';
+  sources: VideoMediaSource[];
+  poster: string;
+  alt: string;
+}
+
+export interface CaseImageMedia {
+  type: 'image';
+  src: string;
+  srcset?: string;
+  sizes?: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+export interface CaseEmbedMedia {
+  type: 'embed';
+  url: string;
+  title: string;
+  alt: string;
+  poster?: string;
+  /**
+   * Optional custom iframe sandbox token list.
+   * Defaults to 'allow-scripts allow-same-origin' so WebGL demos can fetch same-origin shaders/modules
+   * while still blocking forms, popups, and top-level navigation.
+   */
+  sandbox?: string;
+}
+
+export type CaseMediaSpec = CaseVideoMedia | CaseImageMedia | CaseEmbedMedia;
+
 export interface CaseItem {
   id: number;
   badgeCode?: string;
@@ -45,6 +83,10 @@ export interface CaseItem {
   heroItalic: string;
   line: string;
   story: [string, string];
+  media?: CaseMediaSpec;
+  gallery?: CaseImageMedia[];
+  sandboxUrl?: string;
+  sandboxTitle?: string;
 }
 
 export function formatCaseBadge(item: CaseItem, total: number): string {
@@ -145,6 +187,16 @@ export const CASE_CATALOG: CaseItem[] = [
       'Every Shaderwright build is authored directly by senior creative engineers from first signed-distance shader sketch to final bundled Vite/React deliverable.',
       'No agency translation layers, no generic SaaS templates, and no unoptimized heavyweight assets — just crisp code and predictable 60 FPS motion.',
     ],
+    // [FILL IN: path to my asset] — place preview.webm, preview.mp4 (<= 3 MB) & poster.webp (<= 200 KB) in public/work/direct-engineering/
+    media: {
+      type: 'video',
+      sources: [
+        { src: '/work/direct-engineering/preview.webm', mime: 'video/webm' },
+        { src: '/work/direct-engineering/preview.mp4', mime: 'video/mp4' },
+      ],
+      poster: '/work/direct-engineering/poster.webp',
+      alt: 'Direct Engineering real-time GLSL shader studio stage reel showing calibrated 3D concentric rings',
+    },
   },
   {
     id: 1,
