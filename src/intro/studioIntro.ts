@@ -1,8 +1,20 @@
 import gsap from 'gsap';
 import { decryptText, prepareLogoFLIP } from './decryptText';
-import { registerStudioIntroReplay, replayStudioIntro, shouldPlayIntro } from './shouldPlayIntro';
+import {
+  markIntroPlayed,
+  registerStudioIntroReplay,
+  replayStudioIntro,
+  shouldPlayIntro,
+} from './shouldPlayIntro';
 
-export { decryptText, prepareLogoFLIP, registerStudioIntroReplay, replayStudioIntro, shouldPlayIntro };
+export {
+  decryptText,
+  markIntroPlayed,
+  prepareLogoFLIP,
+  registerStudioIntroReplay,
+  replayStudioIntro,
+  shouldPlayIntro,
+};
 
 export interface IntroPhaseState {
   seed: number;
@@ -32,6 +44,7 @@ export interface StudioIntroTargets {
   bottomElements: HTMLElement[];
   introState: IntroPhaseState;
   getWorld: () => IntroWorldHandle | null;
+  waitForWorldReady?: (timeoutMs?: number) => Promise<void>;
   onStart?: () => void;
   onHudReady?: () => void;
   onComplete?: () => void;
@@ -59,6 +72,7 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
     bottomElements,
     introState,
     getWorld,
+    waitForWorldReady,
     onStart,
     onHudReady,
     onComplete,
@@ -67,8 +81,13 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
   let cancelShaderDecrypt: (() => void) | null = null;
   let cancelWrightDecrypt: (() => void) | null = null;
   let hasStartedDocking = false;
+  let isKilled = false;
+  let isWorldReady = false;
+  let phase2GateEvaluated = false;
 
-  gsap.ticker.lagSmoothing(0);
+  // Guard against multi-hundred-millisecond frame stalls (e.g. WebGL GPU warm-up)
+  // so GSAP never jumps past Phase 2/3 in a single tick.
+  gsap.ticker.lagSmoothing(80, 16);
   shaderEl.textContent = 'Shader';
   wrightEl.textContent = 'wright';
 
@@ -119,6 +138,7 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
     gsap.set(bottomElements, { opacity: 0, y: 8 });
   }
 
+  markIntroPlayed();
   onStart?.();
 
   const onResizeWhileCentered = () => {
@@ -178,11 +198,34 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
       if (telemetryPingEl) {
         gsap.set(telemetryPingEl, { opacity: 0 });
       }
-      sessionStorage.setItem('sw_intro_played', 'true');
+      markIntroPlayed();
       getWorld()?.setIntroPlaying(false);
       onComplete?.();
     },
   });
+
+  // Pre-await WebGL shader compilation & 36-plate hydration during Phase 1 behind the obsidian veil
+  const readinessPromise = waitForWorldReady
+    ? waitForWorldReady(1800)
+    : (getWorld()?.waitUntilReady(1800) ?? Promise.resolve());
+  void readinessPromise.then(() => {
+    isWorldReady = true;
+    if (!isKilled && phase2GateEvaluated && tl.paused()) {
+      tl.play();
+    }
+  });
+
+  // Gate Phase 2/3 slightly before dock so veil never lifts onto an uncompiled black canvas
+  tl.call(
+    () => {
+      phase2GateEvaluated = true;
+      if (!isWorldReady) {
+        tl.pause();
+      }
+    },
+    [],
+    0.555
+  );
 
   // Phase 0 (0.00s -> 0.08s): Brief pure-obsidian beat so entrance emerges from silence
   // Phase 1 (0.08s -> 0.56s): Fast Focus Decrypt + Readable Hold (Wordmark)
@@ -321,7 +364,7 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
         duration: 0.24,
         ease: 'power2.out',
       },
-      0.62
+      0.74
     );
   }
   if (manifestoLines.length > 0) {
@@ -330,11 +373,11 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
       {
         opacity: 1,
         y: 0,
-        duration: 0.28,
+        duration: 0.26,
         ease: 'power3.out',
-        stagger: 0.04,
+        stagger: 0.03,
       },
-      0.62
+      0.74
     );
   }
 
@@ -347,7 +390,7 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
         duration: 0.26,
         ease: 'power3.out',
       },
-      0.68
+      0.72
     );
   }
   if (noteRight) {
@@ -359,7 +402,7 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
         duration: 0.26,
         ease: 'power3.out',
       },
-      0.68
+      0.72
     );
   }
 
@@ -373,23 +416,22 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
         ease: 'power3.out',
         stagger: 0.03,
       },
-      0.66
+      0.70
     );
   }
 
-  // Unlock interactive state with the visible hero & bottom-left card at t = 1.00s
+  // Unlock interactive DOM HUD at t = 1.00s while keeping WebGL Phase 3 (raster/spin) active through 1.62s
   tl.call(
     () => {
       clearDomIntroProps();
-      sessionStorage.setItem('sw_intro_played', 'true');
-      getWorld()?.setIntroPlaying(false);
+      markIntroPlayed();
       onHudReady?.();
     },
     [],
     1.0
   );
 
-  // Phase 3 (0.62s -> 1.62s): Independent Staggered WebGL Ring Reveal (non-blocking for DOM text)
+  // Phase 3 (0.62s -> 1.62s): Synchronized WebGL Ring Reveal (playing over ready & hydrated scene)
   tl.to(
     introState,
     {
@@ -408,16 +450,16 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
         duration: 0.04,
         ease: 'none',
       },
-      0.66
+      0.56
     );
     tl.to(
       telemetryPingEl,
       {
         opacity: 0,
-        duration: 0.14,
+        duration: 0.1,
         ease: 'power2.out',
       },
-      0.86
+      0.66
     );
   }
 
@@ -462,6 +504,8 @@ export function playStudioIntro(targets: StudioIntroTargets): () => void {
   );
 
   return () => {
+    isKilled = true;
+    gsap.ticker.lagSmoothing(500, 33);
     window.removeEventListener('resize', onResizeWhileCentered);
     cancelShaderDecrypt?.();
     cancelWrightDecrypt?.();

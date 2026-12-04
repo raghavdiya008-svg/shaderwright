@@ -33,20 +33,19 @@ export function StageBackdrop({
 }: StageBackdropProps) {
   return (
     <>
-      <div className="stage-shell" aria-hidden="true">
-        <div ref={obsidianVeilRef} className="intro-obsidian-veil" />
-        {/* Layer 2: Transparent WebGL 3D Aperture Stage (mounted only while Orbit WebGL is active) */}
-        {shouldRenderCanvas && (
-          <canvas
-            key={canvasMountKey}
-            ref={canvasRef}
-            className="webgl-stage"
-            role="img"
-            aria-label="Interactive 3D optical rings displaying 36 Shaderwright case studies across four tiers"
-            aria-hidden="true"
-          />
-        )}
-      </div>
+      <div className="stage-shell" aria-hidden="true" />
+      <div ref={obsidianVeilRef} className="intro-obsidian-veil" aria-hidden="true" />
+      {/* Layer 2: Transparent WebGL 3D Aperture Stage (mounted only while Orbit WebGL is active) */}
+      {shouldRenderCanvas && (
+        <canvas
+          key={canvasMountKey}
+          ref={canvasRef}
+          className="webgl-stage"
+          role="img"
+          aria-label="Interactive 3D optical rings displaying 36 Shaderwright case studies across four tiers"
+          aria-hidden="true"
+        />
+      )}
 
       {/* Phase 3 Telemetry Ping */}
       <div ref={telemetryPingRef} className="intro-telemetry-ping" aria-hidden="true">

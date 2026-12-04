@@ -17,7 +17,7 @@ import {
 import type { ScopeOption } from '../inquiry/validation';
 import type { CameraPreset, HoverInfo, WorldScene } from '../scene/WorldScene';
 import type { IntroPhaseState, StudioIntroTargets } from '../intro/studioIntro';
-import { registerStudioIntroReplay, shouldPlayIntro } from '../intro/shouldPlayIntro';
+import { markIntroPlayed, registerStudioIntroReplay, shouldPlayIntro } from '../intro/shouldPlayIntro';
 import {
   detectDeviceCapabilities,
   type DeviceCapabilityAssessment,
@@ -123,7 +123,7 @@ export default function App() {
       : { seed: 1, iris: 1, raster: 1, spinFactor: 1, camPull: 1 }
   );
   const pendingReplayRef = useRef<boolean>(false);
-  const introHudReadyCallbackRef = useRef<(() => void) | null>(null);
+  const worldReadyWaiterRef = useRef<((timeoutMs?: number) => Promise<void>) | null>(null);
   const [replayToken, setReplayToken] = useState(0);
   const introCleanupRef = useRef<(() => void) | null>(null);
   const hoverScrambleCancelRef = useRef<(() => void) | null>(null);
@@ -283,12 +283,14 @@ export default function App() {
       bottomElements,
       introState: sharedIntroStateRef.current,
       getWorld: () => worldRef.current,
+      waitForWorldReady: (timeoutMs = 1800) =>
+        worldReadyWaiterRef.current ? worldReadyWaiterRef.current(timeoutMs) : Promise.resolve(),
       onStart: () => {
+        markIntroPlayed();
         isIntroPlayingRef.current = true;
         setIntroPhase('playing');
       },
       onHudReady: () => {
-        isIntroPlayingRef.current = false;
         setIntroPhase('done');
         const params = new URLSearchParams(window.location.search);
         if (params.has('intro') || params.has('skip')) {
@@ -298,7 +300,6 @@ export default function App() {
           const cleanUrl = `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}${window.location.hash}`;
           window.history.replaceState(null, '', cleanUrl);
         }
-        introHudReadyCallbackRef.current?.();
       },
       onComplete: () => {
         isIntroPlayingRef.current = false;
@@ -338,15 +339,35 @@ export default function App() {
     if (!canvas) return;
     let disposed = false;
     let sceneReadyFired = false;
+    let isBooting = false;
+    let worldReadySettled = false;
+    const worldReadyResolvers: Array<() => void> = [];
+    const resolveWorldWaiters = () => {
+      if (worldReadySettled) return;
+      worldReadySettled = true;
+      worldReadyResolvers.splice(0, worldReadyResolvers.length).forEach((resolve) => resolve());
+    };
     let introRafId = 0;
-    let sceneRafId = 0;
-    let sceneTimerId = 0;
     let contextRestoreTimerId = 0;
+
+    worldReadyWaiterRef.current = (timeoutMs = 1800) => {
+      if (disposed || worldReadySettled) return Promise.resolve();
+      return new Promise<void>((resolve) => {
+        let timerId = 0;
+        const done = () => {
+          window.clearTimeout(timerId);
+          resolve();
+        };
+        worldReadyResolvers.push(done);
+        timerId = window.setTimeout(done, timeoutMs);
+      });
+    };
 
     setSceneStatus('initializing');
     const fallbackTimerId = window.setTimeout(() => {
       if (disposed || sceneReadyFired) return;
       setSceneStatus('fallback');
+      resolveWorldWaiters();
       if (isIntroPlayingRef.current) {
         isIntroPlayingRef.current = false;
         setIntroPhase('done');
@@ -354,17 +375,19 @@ export default function App() {
     }, WEBGL_READY_TIMEOUT_MS);
 
     const bootOrbitScene = async () => {
-      if (disposed || worldRef.current) return;
+      if (disposed || worldRef.current || isBooting) return;
+      isBooting = true;
       try {
         const { WorldScene: WorldSceneCtor } = await import('../scene/WorldScene');
         if (disposed || worldRef.current) return;
         const sceneTier = activeTierRef.current === 'full' ? 'full' : 'lite';
+        const playIntroInitially = Boolean(isIntroPlayingRef.current);
         const world = new WorldSceneCtor(canvas, {
           tier: sceneTier,
           reducedMotion: capabilities.signals.reducedMotion,
           initialRotationDeg: lastRotationDegRef.current,
           initialFocalCaseIndex: lastFocalCaseRef.current,
-          playIntroInitially: shouldAutoPlayInitialIntro && introPhase !== 'done',
+          playIntroInitially,
           introState: sharedIntroStateRef.current,
           onPerfSample: debugPerfEnabled ? (sample) => setPerfSample(sample) : undefined,
           onPerfTierChange: (nextTier, reason) => {
@@ -459,43 +482,38 @@ export default function App() {
           drawerRef.current !== 'none' || dollyArrivedRef.current || activePageRef.current !== 'stage'
         );
         worldRef.current = world;
+        void world.waitUntilReady(1600).then(() => {
+          if (!disposed) resolveWorldWaiters();
+        });
       } catch {
         sceneReadyFired = true;
         window.clearTimeout(fallbackTimerId);
         setSceneStatus('fallback');
         isIntroPlayingRef.current = false;
         setIntroPhase('done');
+        resolveWorldWaiters();
+      } finally {
+        isBooting = false;
       }
     };
 
-    introHudReadyCallbackRef.current = () => {
-      if (!disposed && !worldRef.current) {
-        sceneRafId = requestAnimationFrame(() => {
-          void bootOrbitScene();
-        });
-      }
-    };
+    // Always boot WebGL immediately so initial entry intro has compiled shaders & hydrated plates
+    // ready before the obsidian veil lifts, and refreshes show all rings on frame 1 with zero fade lag.
+    void bootOrbitScene();
 
-    if (shouldAutoPlayInitialIntro && introPhase === 'waiting') {
+    if (shouldAutoPlayInitialIntro && isIntroPlayingRef.current) {
       introRafId = requestAnimationFrame(() => {
         if (!disposed) {
           launchIntroSequence();
         }
       });
-    } else {
-      sceneRafId = requestAnimationFrame(() => {
-        sceneTimerId = window.setTimeout(() => {
-          void bootOrbitScene();
-        }, 16);
-      });
     }
 
     return () => {
       disposed = true;
-      introHudReadyCallbackRef.current = null;
+      worldReadyWaiterRef.current = null;
+      resolveWorldWaiters();
       cancelAnimationFrame(introRafId);
-      cancelAnimationFrame(sceneRafId);
-      window.clearTimeout(sceneTimerId);
       window.clearTimeout(fallbackTimerId);
       window.clearTimeout(contextRestoreTimerId);
       hoverScrambleCancelRef.current?.();

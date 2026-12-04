@@ -146,6 +146,7 @@ export class WorldScene {
   private postRT: THREE.WebGLRenderTarget | null = null;
   private dummyBgTex: THREE.DataTexture;
   private placeholderPlateTex: THREE.DataTexture;
+  private plateCanvases = new Map<number, HTMLCanvasElement>();
   private plateTextures = new Set<THREE.Texture>();
   private plateUrls: string[] = [];
   private hydrateQueue: number[] = [];
@@ -230,6 +231,8 @@ export class WorldScene {
   private loadingManager: THREE.LoadingManager;
   private managerLoaded = false;
   private readyResolvers: Array<() => void> = [];
+  private allPlatesHydrated = false;
+  private platesReadyResolvers: Array<() => void> = [];
   private readyTimerIds = new Set<number>();
   private disposed = false;
   private isIntroPlaying = false;
@@ -341,6 +344,19 @@ export class WorldScene {
     this.renderer.toneMappingExposure = 1.02;
 
     const rawGl = this.renderer.getContext();
+    const debugRendererInfo = rawGl.getExtension('WEBGL_debug_renderer_info');
+    const unmaskedRenderer = debugRendererInfo
+      ? String(rawGl.getParameter(debugRendererInfo.UNMASKED_RENDERER_WEBGL) || '')
+      : '';
+    if (
+      this.tier === 'full' &&
+      /swiftshader|llvmpipe|software|microsoft basic render|warp|mesa offscreen/i.test(unmaskedRenderer)
+    ) {
+      this.tier = 'lite';
+      this.usePostProcessing = false;
+      this.renderer.shadowMap.enabled = false;
+      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+    }
     this.compressedSupport = [
       'WEBGL_compressed_texture_astc',
       'EXT_texture_compression_bptc',
@@ -656,15 +672,26 @@ export class WorldScene {
     this.lastTime = performance.now();
     this.startTime = this.lastTime;
 
-    // Pre-compile WebGL shaders, then release LoadingManager and begin incremental ring hydration
+    // Pre-compile WebGL shaders, then release LoadingManager and hydrate plates cleanly
     this.camera.position.set(0, playIntro ? 30 : 40, playIntro ? 4.2 : 0.5);
     this.camera.lookAt(0, 0, 0);
     this.renderer.compile(this.scene, this.camera);
     this.loadingManager.itemEnd('shaderwright-scene-init');
 
-    // Hydrate focal card synchronously so first paint is never blank, then stagger remaining rings lazily
-    this.hydratePlate(this.lastFocalCardIndex);
-    this.scheduleNextPlateBatch();
+    if (playIntro) {
+      // Hydrate focal card & queue all 36 plates rapidly behind the opaque obsidian veil
+      this.hydratePlate(this.lastFocalCardIndex, true);
+      this.ensurePlateUrl(this.lastFocalCardIndex);
+      this.scheduleNextPlateBatch();
+    } else {
+      // Non-intro loads (e.g. browser refresh) must render every ring immediately with zero bloom-in lag
+      for (let idx = 0; idx < this.screenRecordsByCase.length; idx++) {
+        this.hydratePlate(idx, true);
+      }
+      this.hydrateQueue.length = 0;
+      this.allPlatesHydrated = true;
+      this.ensurePlateUrl(this.lastFocalCardIndex);
+    }
     this.invalidate();
   }
 
@@ -760,7 +787,7 @@ export class WorldScene {
   }
 
   private isRingEligibleForHydration(ringIndex: number): boolean {
-    if (ringIndex === 0) return true;
+    if (this.isIntroPlaying || ringIndex === 0) return true;
     const outerFocus =
       this.viewBlend > 0.04 ||
       this.frontalTarget > 0 ||
@@ -784,7 +811,7 @@ export class WorldScene {
     const rec = this.screenRecordsByCase[caseIndex];
     if (!rec) return '';
     if (!rec.hydrated) {
-      this.hydratePlate(caseIndex);
+      this.hydratePlate(caseIndex, true);
       this.invalidate();
     }
     if (!this.plateUrls[caseIndex]) {
@@ -795,41 +822,69 @@ export class WorldScene {
     return this.plateUrls[caseIndex] ?? '';
   }
 
-  private hydratePlate(caseIndex: number) {
+  private resolvePlatesReadyIfDone() {
+    if (this.allPlatesHydrated) return;
+    if (this.hydrateQueue.length === 0 || this.screenRecordsByCase.every((r) => r.hydrated)) {
+      this.allPlatesHydrated = true;
+      const pending = this.platesReadyResolvers.splice(0, this.platesReadyResolvers.length);
+      pending.forEach((resolve) => resolve());
+    }
+  }
+
+  private hydratePlate(caseIndex: number, immediateFade = false) {
     const rec = this.screenRecordsByCase[caseIndex];
-    if (!rec || rec.hydrated) return;
+    if (!rec) return;
     const qPos = this.hydrateQueue.indexOf(caseIndex);
     if (qPos >= 0) this.hydrateQueue.splice(qPos, 1);
 
-    const item = CASE_CATALOG[caseIndex % CASE_CATALOG.length];
-    const plateSize =
-      this.tier === 'lite' ? { width: 512, height: 320 } : { width: 1024, height: 640 };
-    const plateCanvas = renderCasePlate(item, plateSize);
+    if (!rec.hydrated) {
+      let plateCanvas = this.plateCanvases.get(caseIndex);
+      if (!plateCanvas) {
+        const item = CASE_CATALOG[caseIndex % CASE_CATALOG.length];
+        const plateSize =
+          this.tier === 'lite' ? { width: 512, height: 320 } : { width: 1024, height: 640 };
+        plateCanvas = renderCasePlate(item, plateSize);
+        this.plateCanvases.set(caseIndex, plateCanvas);
+      }
 
-    const tex = new THREE.CanvasTexture(plateCanvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.generateMipmaps = this.tier === 'full';
-    tex.minFilter =
-      this.tier === 'full' ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = this.tier === 'full' ? Math.min(4, this.maxAniso) : 1;
-    tex.needsUpdate = true;
+      const tex = new THREE.CanvasTexture(plateCanvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.generateMipmaps = this.tier === 'full';
+      tex.minFilter =
+        this.tier === 'full' ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.anisotropy = this.tier === 'full' ? Math.min(4, this.maxAniso) : 1;
+      tex.needsUpdate = true;
 
-    this.plateTextures.add(tex);
-    rec.mat.uniforms.uMap.value = tex;
-    rec.hydrated = true;
+      this.plateTextures.add(tex);
+      rec.mat.uniforms.uMap.value = tex;
+      rec.hydrated = true;
+    }
+
+    if (immediateFade || !this.isIntroPlaying || this.introState.iris <= 0.01) {
+      rec.hydrationFade = 1;
+    }
+    this.resolvePlatesReadyIfDone();
     this.invalidate();
   }
 
   public ensureAllPlates() {
-    if (this.disposed || this.contextLost || this.hydrateQueue.length === 0) return;
+    if (this.disposed || this.contextLost) return;
+    if (this.hydrateQueue.length === 0) {
+      this.resolvePlatesReadyIfDone();
+      return;
+    }
     if (!this.hydrateRafId && !this.hydrateTimerId) {
       this.scheduleNextPlateBatch();
     }
   }
 
   private scheduleNextPlateBatch() {
-    if (this.disposed || this.contextLost || this.hydrateQueue.length === 0) return;
+    if (this.disposed || this.contextLost) return;
+    if (this.hydrateQueue.length === 0) {
+      this.resolvePlatesReadyIfDone();
+      return;
+    }
     if (this.hydrateRafId || this.hydrateTimerId) return;
 
     const runBatch = () => {
@@ -844,26 +899,35 @@ export class WorldScene {
         return;
       }
 
-      const batchLimit = this.tier === 'lite' ? 1 : 2;
+      const behindIntroVeil = this.isIntroPlaying && this.introState.iris <= 0.01;
+      const batchLimit = behindIntroVeil ? 6 : this.tier === 'lite' ? 1 : 2;
       let loaded = 0;
       for (let i = 0; i < this.hydrateQueue.length && loaded < batchLimit; ) {
         const nextIdx = this.hydrateQueue[i];
         const rIdx = this.getRingIndexForCase(nextIdx);
         if (this.isRingEligibleForHydration(rIdx)) {
           this.hydrateQueue.splice(i, 1);
-          this.hydratePlate(nextIdx);
+          this.hydratePlate(nextIdx, behindIntroVeil || !this.isIntroPlaying);
           loaded += 1;
         } else {
           i += 1;
         }
       }
 
-      if (this.hydrateQueue.some((idx) => this.isRingEligibleForHydration(this.getRingIndexForCase(idx)))) {
+      if (this.hydrateQueue.length === 0) {
+        this.resolvePlatesReadyIfDone();
+      } else if (
+        this.hydrateQueue.some((idx) =>
+          this.isRingEligibleForHydration(this.getRingIndexForCase(idx))
+        )
+      ) {
         this.hydrateRafId = requestAnimationFrame(runBatch);
       }
     };
 
-    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    if (this.isIntroPlaying) {
+      this.hydrateRafId = requestAnimationFrame(runBatch);
+    } else if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
       this.hydrateTimerId = window.setTimeout(() => {
         this.hydrateTimerId = 0;
         if (!this.disposed) {
@@ -882,11 +946,16 @@ export class WorldScene {
       : new Promise<void>((resolve) => {
           this.readyResolvers.push(resolve);
         });
+    const platesPromise = this.allPlatesHydrated
+      ? Promise.resolve()
+      : new Promise<void>((resolve) => {
+          this.platesReadyResolvers.push(resolve);
+        });
     const fontsPromise =
       typeof document !== 'undefined' && document.fonts?.ready
         ? document.fonts.ready.then(() => undefined).catch(() => undefined)
         : Promise.resolve();
-    const allReady = Promise.all([managerPromise, fontsPromise]).then(
+    const allReady = Promise.all([managerPromise, platesPromise, fontsPromise]).then(
       () =>
         new Promise<void>((resolve) => {
           if (this.disposed) {
@@ -951,6 +1020,7 @@ export class WorldScene {
     this.introState.raster = 0;
     this.introState.spinFactor = 0;
     this.introState.camPull = 0;
+    this.ensureAllPlates();
     this.setIntroPlaying(true);
   }
 
@@ -1305,14 +1375,16 @@ export class WorldScene {
 
     this.plateTextures.forEach((t) => t.dispose());
     this.plateTextures.clear();
+    this.allPlatesHydrated = false;
     this.screenRecordsByCase.forEach((rec) => {
       rec.hydrated = false;
+      rec.hydrationFade = this.isIntroPlaying ? 0 : 1;
       rec.mat.uniforms.uMap.value = this.placeholderPlateTex;
       if (!this.hydrateQueue.includes(rec.caseIndex)) {
         this.hydrateQueue.push(rec.caseIndex);
       }
     });
-    this.hydratePlate(this.lastFocalCardIndex);
+    this.hydratePlate(this.lastFocalCardIndex, true);
     this.scheduleNextPlateBatch();
     this.cb.onContextStatus?.('restored');
     this.invalidate();
@@ -1660,12 +1732,18 @@ export class WorldScene {
     let prevCardScore = -Infinity;
     const scoreByCase = new Map<number, number>();
 
+    if (this.isIntroPlaying) {
+      this.lastActiveMotionNow = now;
+    }
+
     const inOverheadFlip = p < 0.45 && this.frontalBlend < 0.35;
     const inSanctuaryLens = p >= 0.42;
     const damp = this.reducedMotion ? 1 : 1 - Math.exp(-9.5 * dt);
     const coastWeight = this.reducedMotion
       ? 0
-      : Math.max(0, 1 - Math.max(0, now - this.lastActiveMotionNow - 500) / 700);
+      : this.isIntroPlaying
+        ? 1
+        : Math.max(0, 1 - Math.max(0, now - this.lastActiveMotionNow - 500) / 700);
     let maxMotionDelta = 0;
 
     this.rings.forEach((ring, rIdx) => {
@@ -1828,8 +1906,10 @@ export class WorldScene {
             (border.material as THREE.LineBasicMaterial).opacity = wireOpacity;
           } else {
             const cardAlpha = sc.mat.uniforms.uAlpha.value as number;
-            border.visible = !this.isIntroPlaying && isDialActive && cardAlpha > 0.05;
-            (border.material as THREE.LineBasicMaterial).opacity = 0.85 * cardAlpha;
+            const borderVis = isDialActive && cardAlpha > 0.05 && introSpin > 0.02;
+            border.visible = borderVis;
+            (border.material as THREE.LineBasicMaterial).opacity =
+              0.85 * cardAlpha * Math.min(1, introSpin);
           }
         }
 
@@ -1972,6 +2052,17 @@ export class WorldScene {
         this.lastDataRot = rotStr;
         this.canvas.dataset.rot = rotStr;
       }
+      if (!this.plateUrls[displayedActiveIdx]) {
+        const activeRec = this.screenRecordsByCase[displayedActiveIdx];
+        if (activeRec?.hydrated) {
+          const item = CASE_CATALOG[displayedActiveIdx % CASE_CATALOG.length];
+          this.plateUrls[displayedActiveIdx] = renderCasePlateDataUrl(item, {
+            width: 512,
+            height: 320,
+          });
+          this.cb.onPlatesReady([...this.plateUrls]);
+        }
+      }
       this.cb.onTelemetry({
         scrollP: p,
         activeIndex: displayedActiveIdx,
@@ -1984,7 +2075,12 @@ export class WorldScene {
     }
 
     // 7. Render Pass (Full: 2-pass refraction + Post-FX | Lite: direct single-pass to screen)
-    if (this.usePostProcessing && this.sceneRT && this.postRT) {
+    const introBlankPass =
+      this.isIntroPlaying && this.introState.seed <= 0.001 && this.introState.iris <= 0.001;
+    if (introBlankPass) {
+      this.renderer.setRenderTarget(null);
+      this.renderer.clear();
+    } else if (this.usePostProcessing && this.sceneRT && this.postRT) {
       // PASS 1: Background Rings (0, 1) + Environment + Accretion Glow -> sceneRT
       this.rings[2].group.visible = false;
       this.rings[3].group.visible = false;
@@ -2097,6 +2193,7 @@ export class WorldScene {
     this.readyTimerIds.forEach((id) => window.clearTimeout(id));
     this.readyTimerIds.clear();
     this.readyResolvers.splice(0, this.readyResolvers.length).forEach((resolve) => resolve());
+    this.platesReadyResolvers.splice(0, this.platesReadyResolvers.length).forEach((resolve) => resolve());
     this.returnState = null;
     this.returnToZeroActive = false;
     if (this.rafId) {
@@ -2124,6 +2221,7 @@ export class WorldScene {
     this.placeholderPlateTex.dispose();
     this.plateTextures.forEach((t) => t.dispose());
     this.plateTextures.clear();
+    this.plateCanvases.clear();
     this.envTarget?.dispose();
     this.envTarget = null;
     this.postMesh?.geometry.dispose();

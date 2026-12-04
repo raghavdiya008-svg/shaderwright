@@ -36,7 +36,7 @@
 .intro-obsidian-veil {
   position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: 5;
   background: var(--bg);
   opacity: 0;
   pointer-events: none;
@@ -48,7 +48,7 @@
 
 .intro-telemetry-ping {
   position: fixed;
-  top: 50%;
+  top: calc(50% + 56px);
   left: 50%;
   transform: translate(-50%, -50%);
   z-index: 45;
@@ -89,34 +89,19 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  z-index: 15;
-  width: max-content;
+  z-index: 1;
   max-width: calc(100vw - 2rem);
-  min-block-size: 7.5rem;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 22px 34px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  background: radial-gradient(
-    circle at 50% 50%,
-    var(--bg) 58%,
-    rgba(7, 8, 11, 0.96) 82%,
-    rgba(7, 8, 11, 0.88) 100%
-  );
-  box-shadow:
-    0 0 0 1px rgba(7, 8, 11, 0.9),
-    0 0 44px 26px var(--bg);
   text-align: center;
-  text-shadow: 0 2px 14px rgba(7, 8, 11, 0.95);
   pointer-events: none;
   visibility: visible;
   transition:
     opacity 450ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 450ms cubic-bezier(0.22, 1, 0.36, 1),
     visibility 0s linear 0s;
+}
+
+.is-webgl-fallback .center-manifesto {
+  z-index: 25;
 }
 
 .center-manifesto.is-departed {
@@ -140,9 +125,9 @@
 .center-manifesto__primary {
   font-family: var(--font-sans);
   font-weight: 500;
-  font-size: clamp(1.375rem, 2.3vw, 2.25rem);
-  letter-spacing: -0.025em;
-  line-height: var(--lh-tight);
+  font-size: clamp(1.32rem, 1.85vw, 1.88rem);
+  letter-spacing: -0.02em;
+  line-height: 1.08;
   color: var(--text-primary);
 }
 
@@ -150,9 +135,9 @@
   font-family: var(--font-serif);
   font-style: italic;
   font-weight: 400;
-  font-size: clamp(1rem, 1.25vw, 1.25rem);
+  font-size: clamp(0.95rem, 1.25vw, 1.25rem);
   letter-spacing: -0.01em;
-  line-height: var(--lh-tight);
+  line-height: 1.15;
   color: var(--text-secondary);
 }
 
@@ -162,7 +147,7 @@
   font-size: var(--fs-label);
   letter-spacing: 0.1em;
   line-height: var(--lh-label);
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
   text-transform: uppercase;
 }
 
